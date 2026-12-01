@@ -1,0 +1,158 @@
+/**
+ * WhatsApp Business app coexistence + Embedded Signup helpers.
+ *
+ * Coexistence keeps the WhatsApp Business app on the business's phone
+ * working while the same number is connected to the Cloud API. The
+ * number is onboarded through Meta's Embedded Signup popup (Facebook
+ * Login for Business with a WhatsApp Embedded Signup configuration),
+ * which hands the browser a short-lived `code`. The server exchanges
+ * that code for a business-integration system-user token, subscribes
+ * the WABA to the app and — for coexistence — fires the two one-shot
+ * sync requests Meta requires within 24 hours (contacts, then chat
+ * history). Docs: "Onboard WhatsApp Business app users".
+ *
+ * The Embedded Signup app is the Tech Provider app (it may differ from
+ * the app used for Messenger / Instagram), so it has its own env vars:
+ *
+ *   NEXT_PUBLIC_WA_ES_APP_ID     Tech Provider app id (public)
+ *   NEXT_PUBLIC_WA_ES_CONFIG_ID  Facebook Login for Business config id (public)
+ *   WA_ES_APP_SECRET             that app's secret (server only)
+ *
+ * Webhook signatures from that app are checked against META_APP_SECRET,
+ * which already accepts a comma-separated list — add this app's secret
+ * there too.
+ */
+
+import { MetaApiError } from './meta-api'
+
+/** Newer than the rest of the client: smb_app_data needs a recent version. */
+const GRAPH_VERSION = 'v23.0'
+const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`
+
+export interface EmbeddedSignupEnv {
+  appId: string
+  configId: string
+  appSecret: string
+}
+
+/** Server-side view of the Embedded Signup settings; null when incomplete. */
+export function getEmbeddedSignupEnv(): EmbeddedSignupEnv | null {
+  const appId = process.env.NEXT_PUBLIC_WA_ES_APP_ID?.trim()
+  const configId = process.env.NEXT_PUBLIC_WA_ES_CONFIG_ID?.trim()
+  const appSecret = process.env.WA_ES_APP_SECRET?.trim()
+  if (!appId || !configId || !appSecret) return null
+  return { appId, configId, appSecret }
+}
+
+async function graphError(response: Response, fallback: string): Promise<MetaApiError> {
+  let message = fallback
+  let envelope:
+    | {
+        message?: string
+        code?: number
+        error_subcode?: number
+        type?: string
+        fbtrace_id?: string
+        error_data?: { details?: string }
+      }
+    | undefined
+  try {
+    const data = (await response.json()) as { error?: typeof envelope }
+    envelope = data.error
+    if (envelope?.message) message = envelope.message
+  } catch {
+    // Non-JSON body — keep the fallback message.
+  }
+  return new MetaApiError(message, {
+    code: typeof envelope?.code === 'number' ? envelope.code : null,
+    subcode: typeof envelope?.error_subcode === 'number' ? envelope.error_subcode : null,
+    type: envelope?.type ?? null,
+    fbtraceId: envelope?.fbtrace_id ?? null,
+    httpStatus: response.status,
+    details: envelope?.error_data?.details ?? null,
+  })
+}
+
+/**
+ * Exchange the Embedded Signup `code` for the business integration
+ * system-user access token. Codes are single-use and expire in ~30s,
+ * so this must run as soon as the popup returns.
+ */
+export async function exchangeEmbeddedSignupCode(args: {
+  code: string
+  env: EmbeddedSignupEnv
+}): Promise<string> {
+  const { code, env } = args
+  const url = new URL(`${GRAPH_BASE}/oauth/access_token`)
+  url.searchParams.set('client_id', env.appId)
+  url.searchParams.set('client_secret', env.appSecret)
+  url.searchParams.set('code', code)
+  const response = await fetch(url.toString(), { method: 'GET' })
+  if (!response.ok) {
+    throw await graphError(response, `Meta token exchange failed: ${response.status}`)
+  }
+  const data = (await response.json()) as { access_token?: string }
+  if (!data.access_token) {
+    throw new MetaApiError('Meta token exchange returned no access_token', {
+      httpStatus: response.status,
+    })
+  }
+  return data.access_token
+}
+
+export type SmbSyncType = 'smb_app_state_sync' | 'history'
+
+/**
+ * Ask Meta to start syncing the business app's contacts
+ * (`smb_app_state_sync`) or chat history (`history`). Each can be called
+ * only once per onboarding, within 24h of it. Results arrive through
+ * the matching webhook fields. Returns Meta's `request_id`.
+ */
+export async function requestSmbAppDataSync(args: {
+  phoneNumberId: string
+  accessToken: string
+  syncType: SmbSyncType
+}): Promise<string | null> {
+  const { phoneNumberId, accessToken, syncType } = args
+  const response = await fetch(`${GRAPH_BASE}/${phoneNumberId}/smb_app_data`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: syncType }),
+  })
+  if (!response.ok) {
+    throw await graphError(response, `Meta smb_app_data (${syncType}) failed: ${response.status}`)
+  }
+  const data = (await response.json()) as { request_id?: string }
+  return data.request_id ?? null
+}
+
+export interface PhonePlatformStatus {
+  isOnBizApp: boolean | null
+  platformType: string | null
+}
+
+/**
+ * Whether the number is in coexistence mode. Success is
+ * `is_on_biz_app: true` with `platform_type: "CLOUD_API"`.
+ */
+export async function getPhonePlatformStatus(args: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<PhonePlatformStatus> {
+  const { phoneNumberId, accessToken } = args
+  const response = await fetch(
+    `${GRAPH_BASE}/${phoneNumberId}?fields=is_on_biz_app,platform_type`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  )
+  if (!response.ok) {
+    throw await graphError(response, `Meta phone status failed: ${response.status}`)
+  }
+  const data = (await response.json()) as { is_on_biz_app?: boolean; platform_type?: string }
+  return {
+    isOnBizApp: typeof data.is_on_biz_app === 'boolean' ? data.is_on_biz_app : null,
+    platformType: data.platform_type ?? null,
+  }
+}

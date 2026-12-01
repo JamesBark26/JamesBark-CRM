@@ -153,6 +153,18 @@ export async function GET(request: Request) {
       )
     }
 
+    // App-level verify token. Embedded Signup / coexistence accounts are
+    // connected without a per-account verify token, and the callback URL
+    // is configured once on the Tech Provider app — so the operator sets
+    // WHATSAPP_WEBHOOK_VERIFY_TOKEN and types the same value in Meta.
+    const appVerifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim()
+    if (appVerifyToken && verifyTokenMatches(appVerifyToken, verifyToken)) {
+      return new Response(challenge, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' },
+      })
+    }
+
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
@@ -276,6 +288,20 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
   for (const entry of body.entry) {
     for (const change of entry.changes) {
+      // WhatsApp Business app coexistence events (migration 048):
+      // messages the business sent from the phone app, the one-shot
+      // chat-history and contacts syncs, and partner/account lifecycle
+      // changes. Their value shapes differ from `messages`, so they are
+      // routed before the messaging branches below.
+      if (isCoexistenceField(change.field)) {
+        try {
+          await handleCoexistenceChange(change.field, change.value as unknown, entry.id)
+        } catch (err) {
+          console.error(`[webhook] coexistence ${change.field} handling failed:`, err)
+        }
+        continue
+      }
+
       // Template-lifecycle events (status / quality / components
       // updates from Meta) come in on a different change.field and
       // have a different value shape — route them through the
@@ -1474,4 +1500,386 @@ async function findOrCreateConversation(
   }
 
   return { conversation: newConv, created: true }
+}
+
+// ============================================================
+// WhatsApp Business app coexistence (migration 048)
+//
+// When a number is onboarded with coexistence, the business keeps
+// using the WhatsApp Business app on its phone. Meta then sends:
+//   - smb_message_echoes  messages the business sent FROM THE PHONE
+//   - history             the phone's past chats (one-shot, chunked)
+//   - smb_app_state_sync  the phone's contacts (one-shot + changes)
+//   - account_update      partner removed / account offboarded, etc.
+// None of these are customer messages, so they never bump unread,
+// never run flows/automations/AI and never fire public webhooks.
+// ============================================================
+
+const COEXISTENCE_FIELDS = new Set([
+  'smb_message_echoes',
+  'history',
+  'smb_app_state_sync',
+  'account_update',
+])
+
+function isCoexistenceField(field: string): boolean {
+  return COEXISTENCE_FIELDS.has(field)
+}
+
+interface CoexistenceMetadata {
+  display_phone_number?: string
+  phone_number_id?: string
+}
+
+interface CoexistenceValue {
+  metadata?: CoexistenceMetadata
+  contacts?: WaContactPayload[]
+  message_echoes?: Array<WhatsAppMessage & { to?: string; to_user_id?: string }>
+  history?: Array<{
+    metadata?: { phase?: number; chunk_order?: number; progress?: number }
+    threads?: Array<{
+      id?: string
+      context?: { wa_id?: string; user_id?: string }
+      messages?: Array<WhatsAppMessage & { history_context?: { status?: string } }>
+    }>
+    errors?: Array<{ code?: number; title?: string; message?: string }>
+  }>
+  state_sync?: Array<{
+    type?: string
+    action?: string
+    contact?: {
+      full_name?: string
+      first_name?: string
+      phone_number?: string
+      user_id?: string
+    }
+  }>
+  event?: string
+  waba_info?: { waba_id?: string; owner_business_id?: string }
+}
+
+/** History sync turned off by the business in the WhatsApp Business app. */
+const HISTORY_DECLINED_CODE = 2593109
+
+async function loadConfigForPhoneNumberId(phoneNumberId: string | undefined) {
+  if (!phoneNumberId) return null
+  const { data, error } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('*')
+    .eq('phone_number_id', phoneNumberId)
+  if (error) {
+    console.error('[webhook] coexistence config lookup failed:', phoneNumberId, error)
+    return null
+  }
+  if (!data || data.length !== 1) {
+    console.error(
+      `[webhook] coexistence: expected 1 config for phone_number_id ${phoneNumberId}, found ${data?.length ?? 0}`
+    )
+    return null
+  }
+  return data[0]
+}
+
+async function handleCoexistenceChange(field: string, rawValue: unknown, entryId: string) {
+  const value = (rawValue ?? {}) as CoexistenceValue
+
+  if (field === 'account_update') {
+    await handleAccountUpdate(value, entryId)
+    return
+  }
+
+  const config = await loadConfigForPhoneNumberId(value.metadata?.phone_number_id)
+  if (!config) return
+
+  if (field === 'smb_message_echoes') {
+    let accessToken: string
+    try {
+      accessToken = decrypt(config.access_token)
+    } catch (err) {
+      console.error('[webhook] coexistence: token decrypt failed:', err)
+      return
+    }
+    for (const echo of value.message_echoes ?? []) {
+      await handleMessageEcho(echo, value.contacts?.[0], config, accessToken)
+    }
+    return
+  }
+
+  if (field === 'history') {
+    await handleHistorySync(value, config)
+    return
+  }
+
+  if (field === 'smb_app_state_sync') {
+    await handleContactStateSync(value, config)
+  }
+}
+
+/** Keep the conversation preview in step without touching unread. */
+async function touchConversationPreview(
+  conversation: { id: string; last_message_at?: string | null },
+  text: string,
+  at: string
+) {
+  if (conversation.last_message_at && conversation.last_message_at > at) return
+  const { error } = await supabaseAdmin()
+    .from('conversations')
+    .update({ last_message_text: text, last_message_at: at, updated_at: new Date().toISOString() })
+    .eq('id', conversation.id)
+  if (error) console.error('[webhook] coexistence: conversation preview update failed:', error)
+}
+
+function messageTimestamp(ts: string | undefined): string {
+  const n = parseInt(ts ?? '', 10)
+  return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString()
+}
+
+/**
+ * A message the business sent from the WhatsApp Business app on its
+ * phone. Stored as an outbound agent message so the CRM thread shows
+ * both sides of the conversation.
+ */
+async function handleMessageEcho(
+  echo: WhatsAppMessage & { to?: string; to_user_id?: string },
+  contactPayload: WaContactPayload | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  config: any,
+  accessToken: string
+) {
+  // The customer is the RECIPIENT of an echo.
+  const identity = resolveInboundIdentity(
+    { from: echo.to, from_user_id: echo.to_user_id },
+    contactPayload
+  )
+  if (!hasUsableIdentity(identity)) {
+    console.error('[webhook] coexistence echo has no recipient identity; skipping:', echo.id)
+    return
+  }
+
+  const contactOutcome = await findOrCreateContact(config.account_id, config.user_id, identity)
+  if (!contactOutcome) return
+  const convResult = await findOrCreateConversation(
+    config.account_id,
+    config.user_id,
+    contactOutcome.contact.id
+  )
+  if (!convResult) return
+  const conversation = convResult.conversation
+
+  if (echo.type === 'reaction') return
+
+  const { contentText, mediaUrl, mediaType } = await parseMessageContent(
+    echo,
+    accessToken,
+    config.mirror_inbound_media !== false ? { accountId: config.account_id } : null
+  )
+
+  const createdAt = messageTimestamp(echo.timestamp)
+  const { data: inserted, error } = await supabaseAdmin()
+    .from('messages')
+    .upsert(
+      {
+        conversation_id: conversation.id,
+        sender_type: 'agent',
+        content_type: coexistenceContentType(echo.type),
+        content_text: contentText,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        message_id: echo.id,
+        status: 'sent',
+        created_at: createdAt,
+        source: 'business_app',
+      },
+      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
+    )
+    .select('id')
+
+  if (error) {
+    console.error('[webhook] coexistence: inserting echo failed:', error)
+    return
+  }
+  if (!inserted || inserted.length === 0) return
+
+  await touchConversationPreview(conversation, contentText || `[${echo.type}]`, createdAt)
+}
+
+const COEXISTENCE_CONTENT_TYPES = new Set([
+  'text', 'image', 'document', 'audio', 'video', 'location', 'template', 'interactive',
+])
+
+function coexistenceContentType(type: string): string {
+  if (COEXISTENCE_CONTENT_TYPES.has(type)) return type
+  if (type === 'sticker') return 'image'
+  if (type === 'button') return 'interactive'
+  return 'text'
+}
+
+/**
+ * Text for a history message. Media in history payloads is not
+ * downloaded (old media ids are often expired and a full history can
+ * be thousands of items), so attachments become a labelled placeholder.
+ */
+function historyMessageText(m: WhatsAppMessage): string {
+  switch (m.type) {
+    case 'text':
+      return m.text?.body ?? ''
+    case 'image':
+      return m.image?.caption ? `📷 ${m.image.caption}` : '📷 Imagen'
+    case 'video':
+      return m.video?.caption ? `🎥 ${m.video.caption}` : '🎥 Video'
+    case 'document':
+      return `📄 ${m.document?.filename ?? m.document?.caption ?? 'Documento'}`
+    case 'audio':
+      return '🎤 Audio'
+    case 'sticker':
+      return 'Sticker'
+    case 'location':
+      return `📍 ${m.location?.name ?? m.location?.address ?? 'Ubicación'}`
+    default:
+      return `[${m.type}]`
+  }
+}
+
+function historyStatus(status: string | undefined, fromBusiness: boolean): string {
+  if (!fromBusiness) return 'delivered'
+  switch (status) {
+    case 'read':
+    case 'played':
+      return 'read'
+    case 'delivered':
+      return 'delivered'
+    case 'error':
+    case 'failed':
+      return 'failed'
+    default:
+      return 'sent'
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleHistorySync(value: CoexistenceValue, config: any) {
+  const businessPhone = normalizePhone(value.metadata?.display_phone_number ?? '')
+
+  for (const chunk of value.history ?? []) {
+    // Business chose not to share history in the phone app.
+    const chunkErrors = chunk.errors ?? []
+    const declined = chunkErrors.some((e) => e.code === HISTORY_DECLINED_CODE)
+    if (chunkErrors.length > 0) {
+      await supabaseAdmin()
+        .from('whatsapp_config')
+        .update({
+          history_sync_status: declined ? 'declined' : 'in_progress',
+          history_sync_error: chunkErrors.map((e) => e.title ?? e.message ?? String(e.code)).join('; '),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', config.id)
+      continue
+    }
+
+    for (const thread of chunk.threads ?? []) {
+      const identity = resolveInboundIdentity(
+        { from: thread.context?.wa_id ?? thread.id, from_user_id: thread.context?.user_id },
+        undefined
+      )
+      if (!hasUsableIdentity(identity)) continue
+
+      const contactOutcome = await findOrCreateContact(config.account_id, config.user_id, identity)
+      if (!contactOutcome) continue
+      const convResult = await findOrCreateConversation(
+        config.account_id,
+        config.user_id,
+        contactOutcome.contact.id
+      )
+      if (!convResult) continue
+      const conversation = convResult.conversation
+
+      const rows = (thread.messages ?? [])
+        .filter((m) => m.id && m.type !== 'reaction')
+        .map((m) => {
+          const fromBusiness = !!businessPhone && normalizePhone(m.from ?? '') === businessPhone
+          const text = historyMessageText(m)
+          return {
+            conversation_id: conversation.id,
+            sender_type: fromBusiness ? 'agent' : 'customer',
+            content_type: 'text',
+            content_text: text,
+            message_id: m.id,
+            status: historyStatus(m.history_context?.status, fromBusiness),
+            created_at: messageTimestamp(m.timestamp),
+            source: 'history',
+          }
+        })
+      if (rows.length === 0) continue
+
+      // Batches keep each request small for long threads.
+      for (let i = 0; i < rows.length; i += 200) {
+        const { error } = await supabaseAdmin()
+          .from('messages')
+          .upsert(rows.slice(i, i + 200), {
+            onConflict: 'conversation_id,message_id',
+            ignoreDuplicates: true,
+          })
+        if (error) console.error('[webhook] coexistence: history insert failed:', error)
+      }
+
+      const latest = rows.reduce((a, b) => (a.created_at > b.created_at ? a : b))
+      await touchConversationPreview(conversation, latest.content_text, latest.created_at)
+    }
+
+    const progress = chunk.metadata?.progress
+    const phase = chunk.metadata?.phase
+    if (typeof progress === 'number') {
+      await supabaseAdmin()
+        .from('whatsapp_config')
+        .update({
+          history_sync_progress: progress,
+          history_sync_status: progress >= 100 && phase === 2 ? 'completed' : 'in_progress',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', config.id)
+    }
+  }
+}
+
+/**
+ * Contacts from the phone's WhatsApp Business app. Added / renamed
+ * contacts are created or updated in the CRM; removals on the phone
+ * never delete CRM contacts (they may hold deals, notes, history).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleContactStateSync(value: CoexistenceValue, config: any) {
+  for (const item of value.state_sync ?? []) {
+    if (item.type !== 'contact' || item.action !== 'add' || !item.contact) continue
+    const identity = resolveInboundIdentity(
+      { from: item.contact.phone_number, from_user_id: item.contact.user_id },
+      { profile: { name: item.contact.full_name || item.contact.first_name || undefined } }
+    )
+    if (!hasUsableIdentity(identity)) continue
+    await findOrCreateContact(config.account_id, config.user_id, identity)
+  }
+}
+
+/** Partner / account lifecycle for a coexistence WABA. */
+async function handleAccountUpdate(value: CoexistenceValue, entryId: string) {
+  const event = value.event
+  if (!event) return
+  const wabaId = value.waba_info?.waba_id ?? entryId
+  if (!wabaId) return
+
+  const patch: Record<string, unknown> = {
+    last_account_event: event,
+    last_account_event_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }
+  if (event === 'PARTNER_REMOVED' || event === 'ACCOUNT_OFFBOARDED') {
+    patch.status = 'disconnected'
+  } else if (event === 'ACCOUNT_RECONNECTED') {
+    patch.status = 'connected'
+  }
+
+  const { error } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .update(patch)
+    .eq('waba_id', wabaId)
+  if (error) console.error('[webhook] account_update save failed:', wabaId, error)
 }
