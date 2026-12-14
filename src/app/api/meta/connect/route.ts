@@ -37,6 +37,9 @@ const SCOPES = [
   'pages_show_list',
   'pages_messaging',
   'pages_manage_metadata',
+  // Required to read the Page itself (id, name, Page token) when it is
+  // owned by a business portfolio and not listed by /me/accounts.
+  'pages_read_engagement',
   'instagram_basic',
   'instagram_manage_messages',
 ].join(',');
