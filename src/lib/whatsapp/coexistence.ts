@@ -95,6 +95,8 @@ export async function exchangeEmbeddedSignupCode(args: {
   const candidates: Array<string | null> = [
     '',
     null,
+    // The JS SDK's popup uses its cross-domain arbiter as redirect_uri.
+    'https://staticxx.facebook.com/x/connect/xd_arbiter/?version=46',
     ...(args.redirectUris ?? []),
     'https://www.facebook.com/connect/login_success.html',
   ]
@@ -123,6 +125,12 @@ export async function exchangeEmbeddedSignupCode(args: {
     // "domain isn't included in the app's domains"; keep trying, and
     // report the first, most telling error if all fail.
     firstError ??= lastError
+    console.warn('[coexistence] code exchange attempt failed', {
+      redirect_uri: redirectUri,
+      code: lastError.code,
+      subcode: lastError.subcode,
+      message: lastError.message,
+    })
   }
   throw firstError ?? lastError ?? new MetaApiError('Meta token exchange failed', { httpStatus: 0 })
 }
