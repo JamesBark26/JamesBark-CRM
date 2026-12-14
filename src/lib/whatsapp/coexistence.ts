@@ -92,11 +92,12 @@ export async function exchangeEmbeddedSignupCode(args: {
   // the candidates in order and stop at the first success.
   const candidates: Array<string | null> = [
     null,
-    'https://www.facebook.com/connect/login_success.html',
     ...(args.redirectUris ?? []),
+    'https://www.facebook.com/connect/login_success.html',
   ]
   const seen = new Set<string>()
   let lastError: MetaApiError | null = null
+  let firstError: MetaApiError | null = null
   for (const redirectUri of candidates) {
     const key = redirectUri ?? ''
     if (seen.has(key)) continue
@@ -115,10 +116,12 @@ export async function exchangeEmbeddedSignupCode(args: {
       })
     }
     lastError = await graphError(response, `Meta token exchange failed: ${response.status}`)
-    // Only a redirect_uri mismatch is worth another candidate.
-    if (lastError.subcode !== 36008 && !/redirect_uri/i.test(lastError.message)) throw lastError
+    // A wrong candidate fails as a redirect_uri mismatch (36008) or as
+    // "domain isn't included in the app's domains"; keep trying, and
+    // report the first, most telling error if all fail.
+    firstError ??= lastError
   }
-  throw lastError ?? new MetaApiError('Meta token exchange failed', { httpStatus: 0 })
+  throw firstError ?? lastError ?? new MetaApiError('Meta token exchange failed', { httpStatus: 0 })
 }
 
 /**
