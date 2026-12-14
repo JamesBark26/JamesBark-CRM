@@ -127,7 +127,53 @@ export async function GET(request: Request) {
 
     const pagesRes = await fetch(pagesUrl.toString());
     const pagesJson = await pagesRes.json();
-    const pages: MetaPage[] = pagesJson.data ?? [];
+    let pages: MetaPage[] = pagesJson.data ?? [];
+
+    // Pages owned by a business portfolio (and Pages granted through
+    // Facebook Login for Business) often don't show up in /me/accounts.
+    // The token's granular scopes still name the Page ids the user
+    // picked in the dialog, so read each of those directly.
+    if (pages.length === 0) {
+      if (pagesJson.error) {
+        console.warn('[meta/callback] /me/accounts error:', pagesJson.error);
+      }
+      const dbgUrl = new URL(`${GRAPH}/debug_token`);
+      dbgUrl.searchParams.set('input_token', userToken);
+      dbgUrl.searchParams.set('access_token', `${appId}|${appSecret}`);
+      const dbgJson = await (await fetch(dbgUrl.toString())).json();
+      const pageIds = new Set<string>();
+      for (const s of (dbgJson?.data?.granular_scopes ?? []) as Array<{
+        scope?: string;
+        target_ids?: string[];
+      }>) {
+        if (
+          s.scope === 'pages_show_list' ||
+          s.scope === 'pages_messaging' ||
+          s.scope === 'pages_manage_metadata'
+        ) {
+          for (const id of s.target_ids ?? []) pageIds.add(id);
+        }
+      }
+      const found: MetaPage[] = [];
+      for (const id of pageIds) {
+        const pUrl = new URL(`${GRAPH}/${id}`);
+        pUrl.searchParams.set(
+          'fields',
+          'id,name,access_token,instagram_business_account{id,username}',
+        );
+        pUrl.searchParams.set('access_token', userToken);
+        const pJson = await (await fetch(pUrl.toString())).json();
+        if (pJson?.id && pJson?.access_token) {
+          found.push(pJson as MetaPage);
+        } else {
+          console.warn('[meta/callback] page lookup failed:', id, pJson?.error ?? pJson);
+        }
+      }
+      pages = found;
+      if (pages.length === 0) {
+        console.warn('[meta/callback] no pages; granular scopes:', dbgJson?.data?.granular_scopes);
+      }
+    }
 
     if (pages.length === 0) return back(request, 'no_pages');
 
