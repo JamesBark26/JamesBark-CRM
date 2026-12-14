@@ -119,6 +119,7 @@ export async function POST(request: Request) {
       waba_id?: unknown
       phone_number_id?: unknown
       coexistence?: unknown
+      page_url?: unknown
     } | null
 
     const code = typeof body?.code === 'string' ? body.code.trim() : ''
@@ -140,7 +141,12 @@ export async function POST(request: Request) {
     // 1. Code → token. Must happen right away: codes expire in ~30s.
     let accessToken: string
     try {
-      accessToken = await exchangeEmbeddedSignupCode({ code, env })
+      const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '')
+      const pageUrl = typeof body?.page_url === 'string' ? body.page_url : ''
+      const redirectUris = site
+        ? [`${site}/`, ...(pageUrl.startsWith(`${site}/`) ? [pageUrl] : [])]
+        : []
+      accessToken = await exchangeEmbeddedSignupCode({ code, env, redirectUris })
     } catch (err) {
       return metaFailure('intercambio de código', err, 400)
     }

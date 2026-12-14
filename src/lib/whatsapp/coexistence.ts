@@ -81,23 +81,44 @@ async function graphError(response: Response, fallback: string): Promise<MetaApi
 export async function exchangeEmbeddedSignupCode(args: {
   code: string
   env: EmbeddedSignupEnv
+  /** Extra redirect_uri candidates (e.g. the page that opened the popup). */
+  redirectUris?: string[]
 }): Promise<string> {
   const { code, env } = args
-  const url = new URL(`${GRAPH_BASE}/oauth/access_token`)
-  url.searchParams.set('client_id', env.appId)
-  url.searchParams.set('client_secret', env.appSecret)
-  url.searchParams.set('code', code)
-  const response = await fetch(url.toString(), { method: 'GET' })
-  if (!response.ok) {
-    throw await graphError(response, `Meta token exchange failed: ${response.status}`)
+  // Meta binds the code to the redirect_uri of the dialog that issued it.
+  // With the JS SDK that is usually none at all, but depending on the
+  // browser path it can be the SDK's login_success page or the page URL.
+  // A failed validation (subcode 36008) does not burn the code, so try
+  // the candidates in order and stop at the first success.
+  const candidates: Array<string | null> = [
+    null,
+    'https://www.facebook.com/connect/login_success.html',
+    ...(args.redirectUris ?? []),
+  ]
+  const seen = new Set<string>()
+  let lastError: MetaApiError | null = null
+  for (const redirectUri of candidates) {
+    const key = redirectUri ?? ''
+    if (seen.has(key)) continue
+    seen.add(key)
+    const url = new URL(`${GRAPH_BASE}/oauth/access_token`)
+    url.searchParams.set('client_id', env.appId)
+    url.searchParams.set('client_secret', env.appSecret)
+    url.searchParams.set('code', code)
+    if (redirectUri != null) url.searchParams.set('redirect_uri', redirectUri)
+    const response = await fetch(url.toString(), { method: 'GET' })
+    if (response.ok) {
+      const data = (await response.json()) as { access_token?: string }
+      if (data.access_token) return data.access_token
+      throw new MetaApiError('Meta token exchange returned no access_token', {
+        httpStatus: response.status,
+      })
+    }
+    lastError = await graphError(response, `Meta token exchange failed: ${response.status}`)
+    // Only a redirect_uri mismatch is worth another candidate.
+    if (lastError.subcode !== 36008 && !/redirect_uri/i.test(lastError.message)) throw lastError
   }
-  const data = (await response.json()) as { access_token?: string }
-  if (!data.access_token) {
-    throw new MetaApiError('Meta token exchange returned no access_token', {
-      httpStatus: response.status,
-    })
-  }
-  return data.access_token
+  throw lastError ?? new MetaApiError('Meta token exchange failed', {})
 }
 
 /**

@@ -179,6 +179,7 @@ export function WhatsAppEmbeddedSignup() {
           waba_id: wabaId ?? undefined,
           phone_number_id: sessionRef.current.phoneNumberId ?? undefined,
           coexistence: mode === 'coexistence',
+          page_url: window.location.href,
         }),
       });
       const body = await res.json().catch(() => ({}));
