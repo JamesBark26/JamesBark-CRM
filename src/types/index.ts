@@ -408,6 +408,9 @@ export interface Deal {
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
+  /** Canal de origen del lead (whatsapp | messenger | instagram). */
+  source_channel?: string | null;
+  conversation?: { last_message_at?: string | null } | null;
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';

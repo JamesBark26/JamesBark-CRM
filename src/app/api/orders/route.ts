@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentAccount, requireRole, toErrorResponse } from "@/lib/auth/account";
 import { getInventory } from "@/lib/zauru/client";
+import { applySalesRule } from "@/lib/sales/rules";
 import { orderSummary, PAYMENT_METHODS, SHIPPING_METHODS } from "@/lib/orders/summary";
 
 export const dynamic = "force-dynamic";
@@ -126,6 +127,18 @@ export async function POST(request: Request) {
   if (error || !data) {
     console.error("[orders] insert:", error);
     return NextResponse.json({ error: "No se pudo guardar la orden" }, { status: 500 });
+  }
+
+  try {
+    await applySalesRule(ctx.supabase, {
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      conversationId: body.conversation_id,
+      event: "order_created",
+      value: total,
+    });
+  } catch (e) {
+    console.error("[orders] regla de embudo:", e);
   }
 
   const summary = orderSummary({

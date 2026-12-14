@@ -139,6 +139,11 @@ export function ZauruPanel({
     if (url) onSendImage(url, caption);
     else onSendText(caption);
     toast.success("Producto enviado al chat");
+    void fetch("/api/sales/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId, event: "product_sent" }),
+    }).catch(() => {});
   };
 
   const setQty = (id: number, qty: number) =>

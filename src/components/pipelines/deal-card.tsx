@@ -1,7 +1,8 @@
 "use client";
 
 import type { Deal, PipelineStage } from "@/types";
-import { Calendar, Check, X } from "lucide-react";
+import { AlertTriangle, Calendar, Check, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
 
@@ -20,6 +21,31 @@ function formatDate(dateStr: string) {
   });
 }
 
+const CHANNELS: Record<string, { label: string; cls: string }> = {
+  whatsapp: { label: "WhatsApp", cls: "bg-green-500/15 text-green-700 dark:text-green-400" },
+  messenger: { label: "Facebook", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
+  instagram: { label: "Instagram", cls: "bg-pink-500/15 text-pink-700 dark:text-pink-400" },
+};
+
+// Días para marcar un chat como estancado (configuración de la cuenta).
+let staleDaysCache: number | null = null;
+let staleDaysPromise: Promise<number> | null = null;
+function useStaleDays() {
+  const [days, setDays] = useState<number | null>(staleDaysCache);
+  useEffect(() => {
+    if (staleDaysCache != null) return;
+    staleDaysPromise ??= fetch("/api/sales/automation")
+      .then((r) => r.json())
+      .then((j) => (j?.config?.enabled ? Number(j.config.stale_days) || 2 : 0))
+      .catch(() => 0);
+    void staleDaysPromise.then((d) => {
+      staleDaysCache = d;
+      setDays(d);
+    });
+  }, []);
+  return days;
+}
+
 function initials(name?: string, fallback?: string) {
   const source = (name || fallback || "?").trim();
   if (!source) return "?";
@@ -30,6 +56,11 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
+  const staleDays = useStaleDays();
+  const channel = CHANNELS[deal.source_channel ?? (deal.contact as { channel?: string } | undefined)?.channel ?? ""] ?? null;
+  const lastAt = deal.conversation?.last_message_at ?? deal.updated_at ?? deal.created_at;
+  const idleDays = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 86_400_000) : 0;
+  const stale = !!staleDays && deal.status === "open" && idleDays >= staleDays;
 
   return (
     <button
@@ -71,6 +102,20 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
           </span>
         )}
       </div>
+
+      {(channel || stale) && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {channel && (
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${channel.cls}`}>{channel.label}</span>
+          )}
+          {stale && (
+            <span className="inline-flex items-center gap-1 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">
+              <AlertTriangle className="h-3 w-3" />
+              {idleDays} días sin actividad
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Contact row */}
       <div className="mt-2 flex items-center gap-2">
