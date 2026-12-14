@@ -55,6 +55,8 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { ZauruPanel, type ZauruTab } from "./zauru-panel";
+import { Package, ShoppingCart } from "lucide-react";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -142,6 +144,12 @@ export function MessageComposer({
   onClearReply,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
+  const [zauruOpen, setZauruOpen] = useState(false);
+  const [zauruTab, setZauruTab] = useState<ZauruTab>("inventory");
+  const openZauru = (tab: ZauruTab) => {
+    setZauruTab(tab);
+    setZauruOpen(true);
+  };
   const tGate = useTranslations("GatedButton");
 
   const [text, setText] = useState("");
@@ -689,6 +697,33 @@ export function MessageComposer({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Zauru: inventario y orden/cotización (panel derecho) */}
+          <button
+            type="button"
+            onClick={() => openZauru("inventory")}
+            title="Inventario (Zauru)"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Package className="h-4 w-4" />
+            <span className="hidden sm:inline">Inventario</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openZauru("order")}
+            title="Orden / Cotización (Zauru)"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            <span className="hidden sm:inline">Orden</span>
+          </button>
+          <ZauruPanel
+            open={zauruOpen}
+            onOpenChange={setZauruOpen}
+            tab={zauruTab}
+            onTabChange={setZauruTab}
+            conversationId={conversationId}
+          />
 
           {/* + menu — interactive messages + quick replies. Gated on the
               24h window like free-form text (interactive requires it). */}
