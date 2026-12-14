@@ -118,7 +118,7 @@ export async function exchangeEmbeddedSignupCode(args: {
     // Only a redirect_uri mismatch is worth another candidate.
     if (lastError.subcode !== 36008 && !/redirect_uri/i.test(lastError.message)) throw lastError
   }
-  throw lastError ?? new MetaApiError('Meta token exchange failed', {})
+  throw lastError ?? new MetaApiError('Meta token exchange failed', { httpStatus: 0 })
 }
 
 /**
