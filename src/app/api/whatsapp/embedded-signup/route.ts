@@ -15,6 +15,7 @@ import {
 import {
   exchangeEmbeddedSignupCode,
   getEmbeddedSignupEnv,
+  getGrantedWabaIds,
   requestSmbAppDataSync,
 } from '@/lib/whatsapp/coexistence'
 import { isNumericMetaId } from '@/lib/whatsapp/waba-pairing'
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
     } | null
 
     const code = typeof body?.code === 'string' ? body.code.trim() : ''
-    const wabaId = typeof body?.waba_id === 'string' ? body.waba_id.trim() : ''
+    let wabaId = typeof body?.waba_id === 'string' ? body.waba_id.trim() : ''
     const requestedPhoneId =
       typeof body?.phone_number_id === 'string' ? body.phone_number_id.trim() : ''
     const coexistence = body?.coexistence === true
@@ -129,11 +130,8 @@ export async function POST(request: Request) {
     if (!code) {
       return NextResponse.json({ error: 'Falta el código de autorización de Facebook.' }, { status: 400 })
     }
-    if (!isNumericMetaId(wabaId)) {
-      return NextResponse.json(
-        { error: 'Facebook no devolvió el identificador de la cuenta de WhatsApp. Vuelve a intentar la conexión.' },
-        { status: 400 },
-      )
+    if (wabaId && !isNumericMetaId(wabaId)) {
+      return NextResponse.json({ error: 'Identificador de cuenta de WhatsApp inválido.' }, { status: 400 })
     }
     if (requestedPhoneId && !isNumericMetaId(requestedPhoneId)) {
       return NextResponse.json({ error: 'Identificador de número inválido.' }, { status: 400 })
@@ -145,6 +143,29 @@ export async function POST(request: Request) {
       accessToken = await exchangeEmbeddedSignupCode({ code, env })
     } catch (err) {
       return metaFailure('intercambio de código', err, 400)
+    }
+
+    // The popup's session message (which carries the WABA id) does not
+    // always reach the page. Fall back to the WABA(s) granted to the token.
+    if (!wabaId) {
+      let granted: string[]
+      try {
+        granted = await getGrantedWabaIds({ accessToken, env })
+      } catch (err) {
+        return metaFailure('identificar la cuenta de WhatsApp', err)
+      }
+      if (granted.length !== 1) {
+        return NextResponse.json(
+          {
+            error:
+              granted.length === 0
+                ? 'Facebook no compartió ninguna cuenta de WhatsApp con la app. Vuelve a conectar y completa todos los pasos de la ventana.'
+                : 'Se compartieron varias cuentas de WhatsApp. Vuelve a conectar y elige solo la cuenta de este número.',
+          },
+          { status: 400 },
+        )
+      }
+      wabaId = granted[0]
     }
 
     // 2. Which number? Coexistence onboarding only reports the WABA id,

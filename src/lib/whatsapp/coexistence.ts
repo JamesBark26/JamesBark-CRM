@@ -100,6 +100,36 @@ export async function exchangeEmbeddedSignupCode(args: {
   return data.access_token
 }
 
+/**
+ * WABA ids the business granted to this token. Used when the popup's
+ * WA_EMBEDDED_SIGNUP session message never reached the page (blocked
+ * window messaging, popup closed early, browser quirks): the token's
+ * granular scopes still name the WhatsApp Business Account(s).
+ */
+export async function getGrantedWabaIds(args: {
+  accessToken: string
+  env: EmbeddedSignupEnv
+}): Promise<string[]> {
+  const { accessToken, env } = args
+  const url = new URL(`${GRAPH_BASE}/debug_token`)
+  url.searchParams.set('input_token', accessToken)
+  url.searchParams.set('access_token', `${env.appId}|${env.appSecret}`)
+  const response = await fetch(url.toString(), { method: 'GET' })
+  if (!response.ok) {
+    throw await graphError(response, `Meta debug_token failed: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    data?: { granular_scopes?: Array<{ scope?: string; target_ids?: string[] }> }
+  }
+  const ids = new Set<string>()
+  for (const s of data.data?.granular_scopes ?? []) {
+    if (s.scope === 'whatsapp_business_management' || s.scope === 'whatsapp_business_messaging') {
+      for (const id of s.target_ids ?? []) ids.add(id)
+    }
+  }
+  return [...ids]
+}
+
 export type SmbSyncType = 'smb_app_state_sync' | 'history'
 
 /**

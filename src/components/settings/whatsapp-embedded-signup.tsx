@@ -132,7 +132,7 @@ export function WhatsAppEmbeddedSignup() {
   }, []);
 
   async function waitForWabaId(): Promise<string | null> {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 8; i++) {
       if (sessionRef.current.wabaId) return sessionRef.current.wabaId;
       if (sessionRef.current.cancelled) return null;
       await new Promise((r) => setTimeout(r, 250));
@@ -163,18 +163,20 @@ export function WhatsAppEmbeddedSignup() {
         return;
       }
 
-      const wabaId = await waitForWabaId();
-      if (!wabaId) {
-        setError('Facebook no confirmó la cuenta de WhatsApp. Si cerraste la ventana antes de terminar, inténtalo de nuevo.');
+      // The code expires in ~30s, so don't wait long for the popup's
+      // session message: without it the server reads the WABA from the token.
+      if (sessionRef.current.cancelled) {
+        setError('La conexión se canceló antes de terminar.');
         return;
       }
+      const wabaId = sessionRef.current.wabaId ?? (await waitForWabaId());
 
       const res = await fetch('/api/whatsapp/embedded-signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code,
-          waba_id: wabaId,
+          waba_id: wabaId ?? undefined,
           phone_number_id: sessionRef.current.phoneNumberId ?? undefined,
           coexistence: mode === 'coexistence',
         }),
