@@ -90,7 +90,10 @@ export async function exchangeEmbeddedSignupCode(args: {
   // browser path it can be the SDK's login_success page or the page URL.
   // A failed validation (subcode 36008) does not burn the code, so try
   // the candidates in order and stop at the first success.
+  // Codes issued through the JS SDK (FB.login) are validated against an
+  // EMPTY redirect_uri: the parameter must be present with no value.
   const candidates: Array<string | null> = [
+    '',
     null,
     ...(args.redirectUris ?? []),
     'https://www.facebook.com/connect/login_success.html',
@@ -99,7 +102,7 @@ export async function exchangeEmbeddedSignupCode(args: {
   let lastError: MetaApiError | null = null
   let firstError: MetaApiError | null = null
   for (const redirectUri of candidates) {
-    const key = redirectUri ?? ''
+    const key = redirectUri === null ? '<none>' : redirectUri
     if (seen.has(key)) continue
     seen.add(key)
     const url = new URL(`${GRAPH_BASE}/oauth/access_token`)
