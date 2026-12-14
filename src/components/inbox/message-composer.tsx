@@ -711,11 +711,11 @@ export function MessageComposer({
           <button
             type="button"
             onClick={() => openZauru("order")}
-            title="Orden / Cotización (Zauru)"
+            title="Crear orden"
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <ShoppingCart className="h-4 w-4" />
-            <span className="hidden sm:inline">Orden</span>
+            <span className="hidden sm:inline">Crear orden</span>
           </button>
           <ZauruPanel
             open={zauruOpen}
@@ -723,6 +723,10 @@ export function MessageComposer({
             tab={zauruTab}
             onTabChange={setZauruTab}
             conversationId={conversationId}
+            onSendText={(text) => onSend(text)}
+            onSendImage={(url, caption) =>
+              onSendMedia({ kind: "image", mediaUrl: url, path: "", caption })
+            }
           />
 
           {/* + menu — interactive messages + quick replies. Gated on the

@@ -4,13 +4,14 @@
 // creación de cotización / orden de venta (Consumidor final, Tienda Zona 15).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Minus, Package, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Loader2, Minus, Package, Plus, RefreshCw, Search, Send, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { PAYMENT_METHODS, productCaption, SHIPPING_METHODS } from "@/lib/orders/summary";
 
 export type ZauruTab = "inventory" | "order";
 
@@ -22,6 +23,7 @@ interface Item {
   price: number;
   stock: number;
   photo: string | null;
+  photoLarge: string | null;
 }
 
 interface CartLine {
@@ -31,9 +33,9 @@ interface CartLine {
 
 interface SavedOrder {
   id: string;
-  order_number: string | null;
-  zauru_id: number | null;
+  order_number: number;
   total: number | null;
+  payment_method: string;
   created_at: string;
 }
 
@@ -46,12 +48,18 @@ export function ZauruPanel({
   tab,
   onTabChange,
   conversationId,
+  onSendText,
+  onSendImage,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   tab: ZauruTab;
   onTabChange: (t: ZauruTab) => void;
   conversationId: string;
+  /** Envía texto al chat del cliente. */
+  onSendText: (text: string) => void;
+  /** Envía una imagen con texto al chat del cliente. */
+  onSendImage: (url: string, caption: string) => void;
 }) {
   const [q, setQ] = useState("");
   const [onlyStock, setOnlyStock] = useState(true);
@@ -60,6 +68,10 @@ export function ZauruPanel({
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [note, setNote] = useState("");
+  const [shipping, setShipping] = useState<string>(SHIPPING_METHODS[0]);
+  const [shippingCost, setShippingCost] = useState("");
+  const [payment, setPayment] = useState<string>(PAYMENT_METHODS[0]);
+  const [deliveryDate, setDeliveryDate] = useState("");
   const [creating, setCreating] = useState(false);
   const [orders, setOrders] = useState<SavedOrder[]>([]);
 
@@ -67,6 +79,8 @@ export function ZauruPanel({
   useEffect(() => {
     setCart([]);
     setNote("");
+    setShippingCost("");
+    setDeliveryDate("");
   }, [conversationId]);
 
   const load = useCallback(
@@ -92,7 +106,7 @@ export function ZauruPanel({
 
   const loadOrders = useCallback(async () => {
     try {
-      const res = await fetch(`/api/zauru/orders?conversation_id=${conversationId}`);
+      const res = await fetch(`/api/orders?conversation_id=${conversationId}`);
       const json = await res.json();
       if (res.ok) setOrders(json.orders ?? []);
     } catch {
@@ -119,33 +133,54 @@ export function ZauruPanel({
     toast.success("Agregado a la orden");
   };
 
+  const sendProduct = (item: Item) => {
+    const caption = productCaption(item.name, item.price);
+    const url = item.photoLarge ?? item.photo;
+    if (url) onSendImage(url, caption);
+    else onSendText(caption);
+    toast.success("Producto enviado al chat");
+  };
+
   const setQty = (id: number, qty: number) =>
     setCart((c) =>
       qty <= 0 ? c.filter((l) => l.item.id !== id) : c.map((l) => (l.item.id === id ? { ...l, quantity: qty } : l)),
     );
 
-  const total = useMemo(() => cart.reduce((s, l) => s + l.item.price * l.quantity, 0), [cart]);
+  const subtotal = useMemo(() => cart.reduce((s, l) => s + l.item.price * l.quantity, 0), [cart]);
+  const shipCost = shipping === SHIPPING_METHODS[0] ? 0 : Math.max(0, Number(shippingCost) || 0);
+  const total = subtotal + shipCost;
   const count = cart.reduce((s, l) => s + l.quantity, 0);
 
   const createOrder = async () => {
     if (!cart.length || creating) return;
     setCreating(true);
     try {
-      const res = await fetch("/api/zauru/orders", {
+      const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversation_id: conversationId,
-          note: note || undefined,
-          lines: cart.map((l) => ({ item_id: l.item.id, quantity: l.quantity })),
+          shipping_method: shipping,
+          shipping_cost: shipCost,
+          payment_method: payment,
+          delivery_date: deliveryDate || null,
+          note: note || null,
+          lines: cart.map((l) => ({
+            item_id: l.item.id,
+            quantity: l.quantity,
+            name: l.item.name,
+            unit_price: l.item.price,
+          })),
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Error al crear la orden");
-      const num = json.order?.order_number ?? json.order?.zauru_id ?? "";
-      toast.success(`Orden ${num} creada en Zauru`);
+      onSendText(json.summary);
+      toast.success(`Orden #${json.order?.order_number} creada y enviada al chat`);
       setCart([]);
       setNote("");
+      setShippingCost("");
+      setDeliveryDate("");
       void loadOrders();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error");
@@ -158,12 +193,12 @@ export function ZauruPanel({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
         <SheetHeader className="border-b p-4 pb-3">
-          <SheetTitle>Zauru · Tienda Zona 15</SheetTitle>
+          <SheetTitle>Inventario y órdenes</SheetTitle>
           <div className="mt-2 flex gap-1 rounded-lg bg-muted p-1">
             {(
               [
                 ["inventory", "Inventario", Package],
-                ["order", `Orden / Cotización${count ? ` (${count})` : ""}`, ShoppingCart],
+                ["order", `Crear orden${count ? ` (${count})` : ""}`, ShoppingCart],
               ] as const
             ).map(([key, label, Icon]) => (
               <button
@@ -248,9 +283,14 @@ export function ZauruPanel({
                             {it.stock > 0 ? `${it.stock} disp.` : "Agotado"}
                           </span>
                         </div>
-                        <Button size="sm" variant="secondary" className="mt-1 h-7 text-xs" onClick={() => add(it)}>
-                          <Plus className="mr-1 h-3 w-3" /> Agregar
-                        </Button>
+                        <div className="mt-1 grid grid-cols-2 gap-1">
+                          <Button size="sm" className="h-7 px-1 text-[11px]" onClick={() => sendProduct(it)}>
+                            <Send className="mr-1 h-3 w-3" /> Enviar
+                          </Button>
+                          <Button size="sm" variant="secondary" className="h-7 px-1 text-[11px]" onClick={() => add(it)}>
+                            <Plus className="mr-1 h-3 w-3" /> Orden
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -305,7 +345,7 @@ export function ZauruPanel({
                   <p className="mb-1 text-xs font-semibold text-muted-foreground">Órdenes de esta conversación</p>
                   {orders.map((o) => (
                     <div key={o.id} className="flex justify-between border-b py-1.5 text-xs">
-                      <span>Orden {o.order_number ?? o.zauru_id ?? "—"}</span>
+                      <span>Pedido #{o.order_number} · {o.payment_method}</span>
                       <span>
                         {o.total != null ? money(Number(o.total)) : ""} ·{" "}
                         {new Date(o.created_at).toLocaleDateString("es-GT")}
@@ -316,16 +356,58 @@ export function ZauruPanel({
               )}
             </div>
 
-            <div className="space-y-2 border-t p-3">
-              <p className="text-[11px] text-muted-foreground">Cliente: Consumidor final (CF) · Bodega: Tienda Zona 15</p>
-              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional)" />
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Total</span>
-                <span className="text-lg font-bold">{money(total)}</span>
+            <div className="space-y-2 border-t p-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-muted-foreground">Envío</span>
+                  <select
+                    value={shipping}
+                    onChange={(e) => setShipping(e.target.value)}
+                    className="h-8 w-full rounded-md border bg-background px-2"
+                  >
+                    {SHIPPING_METHODS.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-muted-foreground">Costo de envío (Q)</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    disabled={shipping === SHIPPING_METHODS[0]}
+                    value={shipping === SHIPPING_METHODS[0] ? "0" : shippingCost}
+                    onChange={(e) => setShippingCost(e.target.value)}
+                    className="h-8"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-muted-foreground">Método de pago</span>
+                  <select
+                    value={payment}
+                    onChange={(e) => setPayment(e.target.value)}
+                    className="h-8 w-full rounded-md border bg-background px-2"
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-muted-foreground">Fecha de entrega</span>
+                  <Input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className="h-8" />
+                </label>
+              </div>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional)" className="h-8" />
+              <div className="space-y-0.5 pt-1">
+                <div className="flex justify-between"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+                <div className="flex justify-between"><span>Envío</span><span>{money(shipCost)}</span></div>
+                <div className="flex justify-between text-base font-bold"><span>Total</span><span>{money(total)}</span></div>
               </div>
               <Button className="w-full" disabled={!cart.length || creating} onClick={() => void createOrder()}>
                 {creating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShoppingCart className="mr-2 h-4 w-4" />}
-                Crear orden en Zauru
+                Crear orden y enviar al chat
               </Button>
             </div>
           </div>
