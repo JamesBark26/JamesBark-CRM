@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PwaSetup } from "@/components/pwa/pwa-setup";
 import { DashboardShell } from "./dashboard-shell";
 
 // Server layout whose only job is to declare "do not index" metadata
@@ -24,5 +25,10 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell>{children}</DashboardShell>;
+  return (
+    <DashboardShell>
+      {children}
+      <PwaSetup />
+    </DashboardShell>
+  );
 }
