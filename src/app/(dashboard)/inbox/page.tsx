@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, useCallback, useEffect, useRef } from "react";
-import { Columns3, List } from "lucide-react";
+import { Columns3 } from "lucide-react";
 import { InboxBoard } from "@/components/inbox/inbox-board";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -71,23 +71,8 @@ function InboxPageInner() {
    * below reconciles to the stored value right after mount instead.
    */
   const [contactPanelOpen, setContactPanelOpen] = useState(true);
-  // Vista de la bandeja: lista clásica o embudo en columnas.
-  const [view, setView] = useState<"list" | "board">("list");
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("inbox-view") === "board") setView("board");
-    } catch {
-      /* noop */
-    }
-  }, []);
-  const changeView = useCallback((v: "list" | "board") => {
-    setView(v);
-    try {
-      localStorage.setItem("inbox-view", v);
-    } catch {
-      /* noop */
-    }
-  }, []);
+  // La bandeja siempre se muestra como embudo en columnas.
+  const view = "board" as const;
   useEffect(() => {
     try {
       const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
@@ -596,35 +581,13 @@ function InboxPageInner() {
       {/* Selector de vista: Lista / Embudo */}
       <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2">
         <h1 className="text-base font-bold">Conversaciones</h1>
-        <div className="flex rounded-lg bg-muted p-0.5 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => changeView("list")}
-            className={cn(
-              "flex items-center gap-1 rounded-md px-3 py-1",
-              view === "list" ? "bg-background shadow-sm" : "text-muted-foreground",
-            )}
-          >
-            <List className="h-3.5 w-3.5" /> Lista
-          </button>
-          <button
-            type="button"
-            onClick={() => changeView("board")}
-            className={cn(
-              "flex items-center gap-1 rounded-md px-3 py-1",
-              view === "board" ? "bg-background shadow-sm" : "text-muted-foreground",
-            )}
-          >
-            <Columns3 className="h-3.5 w-3.5" /> Embudo
-          </button>
-        </div>
-        {view === "board" && hasActiveConv && (
+        {hasActiveConv && (
           <button
             type="button"
             onClick={handleCloseConversation}
-            className="ml-auto rounded-md border px-3 py-1 text-xs font-medium hover:bg-muted"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
           >
-            ← Volver al embudo
+            <Columns3 className="h-4 w-4" /> Volver al embudo
           </button>
         )}
       </div>
