@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { registerWithHub } from '@/lib/meta/forwarding'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import {
   ForbiddenError,
@@ -297,6 +298,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'No se pudo guardar la configuración.' }, { status: 500 })
       }
     }
+
+    // Multiempresa: si este CRM no es el hub, se registra para que el hub
+    // le reenvíe los eventos de su WABA (antes de pedir el historial).
+    await registerWithHub([{ id: wabaId, channel: 'whatsapp' }], phoneInfo?.verified_name ?? null)
 
     // 5. Coexistence syncs — contacts first, then history (Meta's order).
     // Each is one-shot; failures are recorded, not fatal: the number is

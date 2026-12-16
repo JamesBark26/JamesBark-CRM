@@ -1,3 +1,4 @@
+import { forwardUnknown, isForwardedRequest } from '@/lib/meta/forwarding';
 import { NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -128,6 +129,17 @@ export async function POST(request: Request) {
   // may freeze the function mid-write and silently drop messages.
   after(async () => {
     try {
+      // Multiempresa: reenvía al CRM dueño los eventos de páginas o
+      // cuentas de Instagram que no son de este CRM.
+      if (!isForwardedRequest(request)) {
+        const ids = (body.entry ?? []).map((e) => String(e.id));
+        const unknown: string[] = [];
+        for (const id of ids) {
+          const ch = body.object === 'instagram' ? 'instagram' : 'messenger';
+          if (!(await findConnection(ch, id))) unknown.push(id);
+        }
+        if (unknown.length) await forwardUnknown(unknown, rawBody, signature);
+      }
       await processMetaWebhook(body);
     } catch (error) {
       console.error('[meta/webhook] processing error:', error);

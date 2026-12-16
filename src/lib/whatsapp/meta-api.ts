@@ -234,6 +234,26 @@ export async function subscribeWabaToApp(
 ): Promise<void> {
   const { wabaId, accessToken } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
+
+  // Multiempresa: cada CRM pide que los webhooks de SU WABA lleguen a su
+  // propia URL (override por WABA). Si Meta no lo acepta, se suscribe
+  // sin override y el CRM hub reenvía los eventos.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL
+  const verifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN
+  if (appUrl && verifyToken && process.env.WHATSAPP_WEBHOOK_OVERRIDE !== 'off') {
+    const body = new URLSearchParams({
+      override_callback_uri: `${appUrl.replace(/\/$/, '')}/api/whatsapp/webhook`,
+      verify_token: verifyToken,
+    })
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body,
+    })
+    if (r.ok) return
+    console.warn('[subscribeWabaToApp] override_callback_uri rechazado, se suscribe sin override:', r.status, (await r.text()).slice(0, 300))
+  }
+
   const response = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },

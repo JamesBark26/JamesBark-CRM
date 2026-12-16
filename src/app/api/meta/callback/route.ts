@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { registerWithHub } from '@/lib/meta/forwarding';
 import { NextResponse } from 'next/server';
 
 import { createClient } from '@/lib/supabase/server';
@@ -231,6 +232,15 @@ export async function GET(request: Request) {
       console.error('[meta/callback] persist failed:', upsertErr);
       return back(request, 'save_failed');
     }
+
+    // Multiempresa: registra la página y el IG en el CRM hub (si aplica).
+    await registerWithHub(
+      [
+        { id: page.id, channel: 'messenger' },
+        { id: page.instagram_business_account?.id, channel: 'instagram' },
+      ],
+      page.name ?? null,
+    );
 
     return back(request);
   } catch (err) {

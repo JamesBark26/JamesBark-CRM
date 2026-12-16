@@ -1,4 +1,5 @@
 import { NextResponse, after } from 'next/server'
+import { forwardUnknown, isForwardedRequest } from '@/lib/meta/forwarding'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
@@ -274,6 +275,19 @@ export async function POST(request: Request) {
   // maxDuration).
   after(async () => {
     try {
+      // Multiempresa: si el WABA no es de este CRM, se reenvía al CRM dueño.
+      if (!isForwardedRequest(request)) {
+        const wabaIds = [...new Set((body.entry ?? []).map((e) => String(e.id)))]
+        if (wabaIds.length) {
+          const { data: own } = await supabaseAdmin()
+            .from('whatsapp_config')
+            .select('waba_id')
+            .in('waba_id', wabaIds)
+          const mine = new Set((own ?? []).map((r: { waba_id: string }) => r.waba_id))
+          const unknown = wabaIds.filter((id) => !mine.has(id))
+          if (unknown.length) await forwardUnknown(unknown, rawBody, signature)
+        }
+      }
       await processWebhook(body)
     } catch (error) {
       console.error('Error processing webhook:', error)
