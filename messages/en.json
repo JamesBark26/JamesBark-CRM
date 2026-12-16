@@ -23,6 +23,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
+    "calendar": "Calendar",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "analytics": "Analytics",
@@ -50,6 +51,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
+    "calendar": "Calendar",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
@@ -1786,6 +1788,7 @@
       "fields": "Fields & tags",
       "deals": "Deals & currency",
       "sales": "Sales automation",
+      "appointments": "Appointments",
       "members": "Team members",
       "api": "API keys",
       "meta": "Messenger & Instagram"

@@ -56,7 +56,8 @@ import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { ZauruPanel, type ZauruTab } from "./zauru-panel";
-import { Package, ShoppingCart } from "lucide-react";
+import { AppointmentPanel } from "./appointment-panel";
+import { CalendarPlus, Package, ShoppingCart } from "lucide-react";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -145,6 +146,7 @@ export function MessageComposer({
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const [zauruOpen, setZauruOpen] = useState(false);
+  const [apptOpen, setApptOpen] = useState(false);
   const [zauruTab, setZauruTab] = useState<ZauruTab>("inventory");
   const openZauru = (tab: ZauruTab) => {
     setZauruTab(tab);
@@ -717,6 +719,21 @@ export function MessageComposer({
             <ShoppingCart className="h-4 w-4" />
             <span className="hidden sm:inline">Crear orden</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setApptOpen(true)}
+            title="Agendar cita"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <CalendarPlus className="h-4 w-4" />
+            <span className="hidden sm:inline">Cita</span>
+          </button>
+          <AppointmentPanel
+            open={apptOpen}
+            onOpenChange={setApptOpen}
+            conversationId={conversationId}
+            onSendText={(text) => onSend(text)}
+          />
           <ZauruPanel
             open={zauruOpen}
             onOpenChange={setZauruOpen}

@@ -26,6 +26,7 @@ import {
   Workflow,
   X,
   Zap,
+  CalendarDays,
 } from "lucide-react";
 import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
 
@@ -106,6 +107,7 @@ const navItems: NavItem[] = [
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
+  { href: "/calendar", labelKey: "calendar", icon: CalendarDays },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch, minRole: "admin" },
   {
     href: "/analytics",

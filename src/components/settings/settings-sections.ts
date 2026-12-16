@@ -1,6 +1,7 @@
 import {
   Coins,
   Workflow,
+  CalendarClock,
   FileText,
   KeyRound,
   LayoutGrid,
@@ -35,6 +36,7 @@ export const SETTINGS_SECTIONS = [
   'fields',
   'deals',
   'sales',
+  'appointments',
   'members',
   'api',
 ] as const;
@@ -69,6 +71,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   'quick-replies': { id: 'quick-replies', label: 'Quick replies', icon: Zap, group: 'workspace', adminOnly: true },
   fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace', adminOnly: true },
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace', adminOnly: true },
+  appointments: { id: 'appointments', label: 'Appointments', icon: CalendarClock, group: 'workspace', adminOnly: true },
   sales: { id: 'sales', label: 'Sales automation', icon: Workflow, group: 'workspace', adminOnly: true },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace', adminOnly: true },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace', adminOnly: true },

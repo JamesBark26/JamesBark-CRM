@@ -23,6 +23,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
+    "calendar": "캘린더",
     "pipelines": "파이프라인",
     "analytics": "Analíticas",
     "soon": "Pronto",
@@ -50,6 +51,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
+    "calendar": "캘린더",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
@@ -1786,6 +1788,7 @@
       "fields": "필드 & 태그",
       "deals": "딜 & 통화",
       "sales": "영업 자동화",
+      "appointments": "예약",
       "members": "팀원",
       "api": "API 키",
       "meta": "Messenger 및 Instagram"
