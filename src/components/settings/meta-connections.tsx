@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { InstagramLoginCard } from './instagram-login-card';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -94,6 +95,7 @@ export function MetaConnections() {
           .from('meta_connections')
           .select('*')
           .eq('account_id', acctId)
+          .neq('instagram_via', 'instagram_login')
           .order('created_at', { ascending: true })
           .limit(1);
 
@@ -340,6 +342,8 @@ export function MetaConnections() {
           </Card>
         </>
       )}
+
+      <InstagramLoginCard canEdit={canEditSettings} />
 
       <Card>
         <CardHeader>

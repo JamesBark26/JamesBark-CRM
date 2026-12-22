@@ -60,6 +60,8 @@ export function verifyMetaWebhookSignature(
   const secrets = [
     ...parseAppSecrets(process.env.META_APP_SECRET),
     ...parseAppSecrets(process.env.WA_ES_APP_SECRET),
+    // Instagram con inicio de sesión de Instagram firma con su propia clave.
+    ...parseAppSecrets(process.env.INSTAGRAM_APP_SECRET),
   ]
   if (secrets.length === 0) {
     console.error(

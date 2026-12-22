@@ -1,4 +1,5 @@
 import { NextResponse, after } from 'next/server';
+import { IG_GRAPH } from '@/lib/instagram/login';
 import { createClient } from '@supabase/supabase-js';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -415,7 +416,10 @@ async function fetchMetaProfile(
   channel: MetaChannel,
 ): Promise<{ name: string | null; avatarUrl: string | null } | null> {
   try {
-    const url = new URL(`${GRAPH}/${externalId}`);
+    // Tokens de "Instagram con inicio de sesión de Instagram" empiezan con
+    // "IG" y se usan contra graph.instagram.com; los de página, contra Facebook.
+    const host = pageToken.startsWith('IG') ? IG_GRAPH : GRAPH;
+    const url = new URL(`${host}/${externalId}`);
     url.searchParams.set(
       'fields',
       channel === 'instagram' ? 'name,username,profile_pic' : 'name,profile_pic',

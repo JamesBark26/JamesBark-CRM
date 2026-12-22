@@ -16,6 +16,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { IG_GRAPH } from '@/lib/instagram/login';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
@@ -111,10 +112,14 @@ export async function sendMetaMessageToConversation(
     .from('meta_connections')
     .select('*')
     .eq('account_id', accountId)
-    .order('created_at', { ascending: true })
-    .limit(1);
+    .order('created_at', { ascending: true });
 
-  const connection = rows?.[0];
+  // Una empresa puede tener la página de Facebook (Messenger) y, aparte,
+  // un Instagram conectado con su propio inicio de sesión.
+  const connection =
+    (channel === 'instagram'
+      ? rows?.find((r) => r.instagram_account_id && r.instagram_enabled)
+      : rows?.find((r) => r.instagram_via !== 'instagram_login')) ?? rows?.[0];
   if (connError || !connection) {
     throw new SendMessageError(
       'meta_not_configured',
@@ -174,7 +179,10 @@ export async function sendMetaMessageToConversation(
           },
         };
 
-  const res = await fetch(`${GRAPH}/${senderId}/messages`, {
+  const viaInstagramLogin = connection.instagram_via === 'instagram_login';
+  const res = await fetch(
+    viaInstagramLogin ? `${IG_GRAPH}/me/messages` : `${GRAPH}/${senderId}/messages`,
+    {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -185,7 +193,8 @@ export async function sendMetaMessageToConversation(
       messaging_type: 'RESPONSE',
       access_token: pageToken,
     }),
-  });
+  },
+  );
 
   const json = await res.json();
 
