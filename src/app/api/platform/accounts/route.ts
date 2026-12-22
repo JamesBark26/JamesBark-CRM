@@ -11,7 +11,7 @@ export async function GET() {
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const [{ data: accounts }, { data: profiles }, { data: wa }, { data: meta }, { data: zauru }, { data: convs }, { data: admins }] =
       await Promise.all([
-        db.from("accounts").select("id, name, logo_url, status, created_at, default_currency").order("created_at"),
+        db.from("accounts").select("id, name, logo_url, status, created_at, default_currency").eq("is_company", true).order("created_at"),
         db.from("profiles").select("account_id, user_id, email, account_role"),
         db.from("whatsapp_config").select("account_id, status, onboarding_method"),
         db.from("meta_connections").select("account_id, status, page_name, instagram_username, messenger_enabled, instagram_enabled"),

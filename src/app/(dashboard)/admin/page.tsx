@@ -26,6 +26,14 @@ interface Row {
   page_name: string | null;
   active_chats_30d: number;
 }
+interface UserRow {
+  email: string;
+  name: string | null;
+  role: string;
+  company: string | null;
+  super_admin: boolean;
+}
+const ROLES: Record<string, string> = { owner: "Dueño", admin: "Admin", agent: "Asesor", viewer: "Solo lectura" };
 interface AuditEntry {
   id: number;
   action: string;
@@ -57,14 +65,21 @@ function Panel() {
   const { account } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("GTQ");
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [a, b] = await Promise.all([fetch("/api/platform/accounts"), fetch("/api/platform/audit")]);
+    const [a, b, c] = await Promise.all([
+      fetch("/api/platform/accounts"),
+      fetch("/api/platform/audit"),
+      fetch("/api/platform/users"),
+    ]);
     const ja = await a.json().catch(() => ({}));
     const jb = await b.json().catch(() => ({}));
+    const jc = await c.json().catch(() => ({}));
+    setUsers(jc.users ?? []);
     if (!a.ok) toast.error(ja.error ?? "No se pudo cargar");
     setRows(ja.accounts ?? []);
     setAudit(jb.entries ?? []);
@@ -189,6 +204,38 @@ function Panel() {
           ))}
         </div>
       )}
+
+      <div className="rounded-xl border p-4">
+        <p className="mb-2 text-sm font-semibold">Usuarios ({users.length})</p>
+        <div className="max-h-80 overflow-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="py-1 pr-2 font-medium">Correo</th>
+                <th className="py-1 pr-2 font-medium">Nombre</th>
+                <th className="py-1 pr-2 font-medium">Empresa</th>
+                <th className="py-1 font-medium">Rol</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.email} className="border-t">
+                  <td className="py-1.5 pr-2">{u.email}</td>
+                  <td className="py-1.5 pr-2">{u.name ?? "—"}</td>
+                  <td className="py-1.5 pr-2">
+                    {u.super_admin ? (
+                      <span className="font-semibold text-primary">Super Admin</span>
+                    ) : (
+                      u.company ?? <span className="text-muted-foreground">Sin empresa</span>
+                    )}
+                  </td>
+                  <td className="py-1.5">{u.super_admin ? "—" : u.company ? ROLES[u.role] ?? u.role : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div className="rounded-xl border p-4">
         <p className="mb-2 text-sm font-semibold">Bitácora de actividad</p>
