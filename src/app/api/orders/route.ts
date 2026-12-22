@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   // Precios y nombres oficiales desde Zauru cuando el producto existe allí.
   let byId = new Map<number, { name: string; price: number; code: string | null }>();
   try {
-    const inv = await getInventory();
+    const inv = await getInventory(ctx.accountId);
     byId = new Map(inv.map((i) => [i.id, { name: i.name, price: i.price, code: i.code }]));
   } catch {
     /* si Zauru no responde, se usan los datos enviados */

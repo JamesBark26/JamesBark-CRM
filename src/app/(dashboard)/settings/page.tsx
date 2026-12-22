@@ -18,6 +18,8 @@ import { TemplateManager } from '@/components/settings/template-manager';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
+import { BrandSettings } from '@/components/settings/brand-settings';
+import { ZauruSettings } from '@/components/settings/zauru-settings';
 import { SalesAutomationSettings } from '@/components/settings/sales-automation-settings';
 import { AppointmentsSettings } from '@/components/settings/appointments-settings';
 import { MembersTab } from '@/components/settings/members-tab';
@@ -98,6 +100,8 @@ function SettingsPageInner() {
     templates: <TemplateManager />,
     'quick-replies': <QuickRepliesManager />,
     fields: <FieldsAndTagsPanel />,
+    brand: <BrandSettings />,
+    zauru: <ZauruSettings />,
     deals: <DealsSettings />,
     sales: <SalesAutomationSettings />,
     appointments: <AppointmentsSettings />,

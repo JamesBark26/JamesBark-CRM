@@ -17,7 +17,7 @@
     "linkInvalid": "No se pudo iniciar sesión con ese enlace. Si estabas confirmando tu correo, es posible que ya esté verificado; inicia sesión abajo. Para restablecer la contraseña, pide un enlace nuevo y ábrelo en el mismo navegador desde el que lo solicitaste."
   },
   "Sidebar": {
-    "title": "CRM James Bark",
+    "title": "Wgroup CRM",
     "primaryNav": "Principal",
     "dashboard": "Panel",
     "inbox": "Bandeja de entrada",
@@ -1786,9 +1786,11 @@
       "templates": "Plantillas",
       "quick-replies": "Respuestas rápidas",
       "fields": "Campos y etiquetas",
+      "brand": "Marca",
       "deals": "Negocios y moneda",
       "sales": "Automatización de ventas",
       "appointments": "Citas y reservas",
+      "zauru": "Zauru (inventario)",
       "members": "Miembros del equipo",
       "api": "Claves de API",
       "meta": "Messenger e Instagram"
@@ -2078,7 +2080,7 @@
     "titleJoin": "Crear cuenta y unirse",
     "title": "Crear cuenta",
     "descJoin": "Verifica tu correo y luego acepta la invitación para unirte a tu equipo.",
-    "desc": "Empieza a usar el CRM de James Bark para WhatsApp",
+    "desc": "Empieza a usar tu CRM para WhatsApp",
     "fullNameLabel": "Nombre completo",
     "fullNamePlaceholder": "Juan Pérez",
     "emailLabel": "Correo electrónico",
@@ -2250,7 +2252,7 @@
     }
   },
   "Metadata": {
-    "description": "CRM de James Bark para atender clientes por WhatsApp, Instagram y Facebook."
+    "description": "CRM para atender clientes por WhatsApp, Instagram y Facebook."
   },
   "Currency": {
     "USD": "Dólar estadounidense",

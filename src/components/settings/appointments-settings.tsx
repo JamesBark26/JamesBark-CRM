@@ -235,7 +235,7 @@ export function AppointmentsSettings() {
           </label>
           <label className="block space-y-1">
             <span className="text-xs font-medium">Nombre que verá el cliente</span>
-            <Input value={s.business_name ?? ""} onChange={(e) => set({ business_name: e.target.value })} placeholder="Ej.: James Bark — Tienda Zona 15" className="h-8" />
+            <Input value={s.business_name ?? ""} onChange={(e) => set({ business_name: e.target.value })} placeholder="Ej.: Mi Tienda — Zona 15" className="h-8" />
           </label>
           <label className="block space-y-1">
             <span className="text-xs font-medium">Dirección del link</span>

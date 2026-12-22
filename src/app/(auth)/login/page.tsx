@@ -92,7 +92,7 @@ function LoginPageInner() {
               <UsersRound className="h-6 w-6 text-primary" />
             </div>
           ) : (
-            <img src="/logo-login.png" alt="James Bark" className="mx-auto mb-2 h-auto w-56" />
+            <img src="/logo-login.png" alt="Wgroup CRM" className="mx-auto mb-2 h-20 w-20 rounded-2xl" />
           )}
           <CardTitle className="text-xl text-foreground">
             {inviteToken ? t('titleAccept') : t('titleWelcome')}

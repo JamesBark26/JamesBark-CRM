@@ -141,7 +141,7 @@ export function PwaSetup() {
         <div className={card}>
           <Download className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
           <div className="flex-1">
-            <p className="font-semibold">Instala James Bark CRM</p>
+            <p className="font-semibold">Instala Wgroup CRM</p>
             <p className="text-xs text-muted-foreground">Ábrelo como app desde tu pantalla de inicio.</p>
           </div>
           <button

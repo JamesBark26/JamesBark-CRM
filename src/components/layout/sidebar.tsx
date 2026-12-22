@@ -221,9 +221,13 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <Link href={homeHref} className="flex items-center gap-2">
-           <img src="/logo.png" alt="James Bark" className="h-8 w-8 rounded-lg bg-white object-contain p-0.5" />
-            <span className="text-sm font-semibold text-foreground">
-              {t("title")}
+           <img
+              src={account?.logo_url || "/logo.png"}
+              alt={account?.name ?? "Wgroup CRM"}
+              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+            />
+            <span className="truncate text-sm font-semibold text-foreground">
+              {account?.name || t("title")}
             </span>
           </Link>
           <button

@@ -61,7 +61,7 @@ export async function POST(request: Request) {
 
   try {
     // Precios y nombres oficiales desde Zauru (no se confía en el navegador).
-    const inventory = await getInventory();
+    const inventory = await getInventory(ctx.accountId);
     const byId = new Map(inventory.map((i) => [i.id, i]));
     const detail = lines.map((l) => {
       const it = byId.get(l.item_id);
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
     }
 
     const reference = `CRM${contactName ? ` - ${contactName}` : ""}`.slice(0, 120);
-    const r = await createSalesOrder({
+    const r = await createSalesOrder(ctx.accountId, {
       lines,
       reference,
       memo: body.note?.slice(0, 500) || "Cotización / orden creada desde el CRM",

@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "James Bark CRM",
-    short_name: "James Bark",
-    description: "CRM de James Bark: WhatsApp, Messenger, Instagram, inventario y ventas.",
+    name: "Wgroup CRM",
+    short_name: "Wgroup CRM",
+    description: "CRM multimarca: WhatsApp, Messenger, Instagram, inventario y ventas.",
     start_url: "/inbox",
     scope: "/",
     display: "standalone",

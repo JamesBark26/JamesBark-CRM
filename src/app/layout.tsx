@@ -35,10 +35,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "CRM James Bark",
+    default: "Wgroup CRM",
     template: "%s — CRM Wgroup",
   },
-  description: "James Bark te ha invitado como Asesor de Ventas.",
+  description: "Te han invitado al CRM de tu empresa: WhatsApp, Messenger e Instagram en una sola bandeja.",
   robots: {
     index: false,
     follow: false,
@@ -49,7 +49,7 @@ const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "James Bark",
+    title: "Wgroup CRM",
     statusBarStyle: "default",
   },
   formatDetection: {

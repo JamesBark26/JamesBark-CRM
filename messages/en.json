@@ -1786,9 +1786,11 @@
       "templates": "Templates",
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
+      "brand": "Brand",
       "deals": "Deals & currency",
       "sales": "Sales automation",
       "appointments": "Appointments",
+      "zauru": "Zauru (inventory)",
       "members": "Team members",
       "api": "API keys",
       "meta": "Messenger & Instagram"

@@ -1,4 +1,4 @@
-/* Service worker de James Bark CRM: instalación como app y notificaciones push. */
+/* Service worker de Wgroup CRM: instalación como app y notificaciones push. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -10,9 +10,9 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: "James Bark CRM", body: event.data ? event.data.text() : "" };
+    data = { title: "Wgroup CRM", body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "James Bark CRM";
+  const title = data.title || "Wgroup CRM";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
