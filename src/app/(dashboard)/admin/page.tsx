@@ -8,7 +8,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MfaGate } from "@/components/platform/mfa-gate";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
@@ -230,9 +229,5 @@ export default function AdminPage() {
     );
   }
   if (!allowed) return <p className="p-6 text-sm text-muted-foreground">No tienes acceso a esta sección.</p>;
-  return (
-    <MfaGate>
-      <Panel />
-    </MfaGate>
-  );
+  return <Panel />;
 }

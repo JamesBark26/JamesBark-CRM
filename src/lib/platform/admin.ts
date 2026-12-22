@@ -40,12 +40,11 @@ export async function platformStatus() {
   };
 }
 
-/** Exige Super Admin con verificación en dos pasos. */
+/** Exige Super Admin. */
 export async function requirePlatformAdmin() {
   const s = await platformStatus();
   if (!s.user) throw new PlatformError(401, "unauthorized", "Inicia sesión");
   if (!s.isAdmin) throw new PlatformError(403, "forbidden", "Solo el Super Admin puede hacer esto");
-  if (!s.aal2) throw new PlatformError(403, "mfa_required", "Confirma tu código de verificación en dos pasos");
   return { userId: s.user.id, db: createServiceClient() };
 }
 

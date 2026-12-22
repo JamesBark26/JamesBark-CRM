@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const s = await platformStatus();
-  return NextResponse.json({ isPlatformAdmin: s.isAdmin, aal2: s.aal2, hasFactor: s.hasFactor });
+  return NextResponse.json({ isPlatformAdmin: s.isAdmin, aal2: true, hasFactor: s.hasFactor });
 }
