@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PlatformSwitcher } from "@/components/platform/platform-switcher";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -239,6 +240,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        <PlatformSwitcher onNavigate={onClose} />
 
         {/* Main navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">

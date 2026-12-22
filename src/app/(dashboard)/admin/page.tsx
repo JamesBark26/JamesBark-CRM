@@ -1,0 +1,238 @@
+"use client";
+
+// Panel del Super Admin: empresas (marcas), crear, entrar, pausar y bitácora.
+
+import { useCallback, useEffect, useState } from "react";
+import { Building2, Loader2, LogIn, Pause, Play, Plus } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { MfaGate } from "@/components/platform/mfa-gate";
+import { useAuth } from "@/hooks/use-auth";
+import { cn } from "@/lib/utils";
+
+interface Row {
+  id: string;
+  name: string;
+  logo_url: string | null;
+  status: "active" | "paused";
+  created_at: string;
+  members: number;
+  owner_email: string | null;
+  whatsapp: boolean;
+  messenger: boolean;
+  instagram: boolean;
+  zauru: boolean;
+  page_name: string | null;
+  active_chats_30d: number;
+}
+interface AuditEntry {
+  id: number;
+  action: string;
+  created_at: string;
+  account?: { name?: string } | null;
+}
+
+const ACTIONS: Record<string, string> = {
+  switch_account: "Entró a la empresa",
+  create_account: "Creó la empresa",
+  pause_account: "Pausó la empresa",
+  resume_account: "Reactivó la empresa",
+};
+
+function Pill({ on, label }: { on: boolean; label: string }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        on ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-muted text-muted-foreground",
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function Panel() {
+  const { account } = useAuth();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("GTQ");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [a, b] = await Promise.all([fetch("/api/platform/accounts"), fetch("/api/platform/audit")]);
+    const ja = await a.json().catch(() => ({}));
+    const jb = await b.json().catch(() => ({}));
+    if (!a.ok) toast.error(ja.error ?? "No se pudo cargar");
+    setRows(ja.accounts ?? []);
+    setAudit(jb.entries ?? []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const enter = async (id: string) => {
+    setBusy(id);
+    const r = await fetch("/api/platform/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account_id: id }),
+    });
+    if (r.ok) window.location.href = "/inbox";
+    else {
+      setBusy(null);
+      toast.error((await r.json().catch(() => ({}))).error ?? "No se pudo entrar");
+    }
+  };
+
+  const create = async () => {
+    if (!name.trim()) return;
+    setBusy("new");
+    const r = await fetch("/api/platform/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, currency }),
+    });
+    if (r.ok) {
+      toast.success("Empresa creada. Te llevo a su configuración.");
+      window.location.href = "/settings?tab=brand";
+    } else {
+      setBusy(null);
+      toast.error((await r.json().catch(() => ({}))).error ?? "No se pudo crear");
+    }
+  };
+
+  const toggle = async (row: Row) => {
+    const status = row.status === "active" ? "paused" : "active";
+    if (status === "paused" && !confirm(`¿Pausar ${row.name}? Sus asesores no podrán entrar al CRM.`)) return;
+    const r = await fetch(`/api/platform/accounts/${row.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (r.ok) {
+      toast.success(status === "paused" ? "Empresa pausada" : "Empresa reactivada");
+      void load();
+    } else toast.error("No se pudo actualizar");
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 lg:p-6">
+      <div>
+        <h1 className="flex items-center gap-2 text-xl font-bold">
+          <Building2 className="h-5 w-5" /> Empresas
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Estás en: <b>{account?.name}</b>. Desde aquí creas empresas, entras a cada una y las pausas.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2 rounded-xl border p-4">
+        <label className="flex-1 space-y-1 text-sm">
+          <span className="font-medium">Nueva empresa</span>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre de la marca" />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Moneda</span>
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="h-9 rounded-md border bg-background px-2">
+            <option value="GTQ">GTQ</option>
+            <option value="USD">USD</option>
+          </select>
+        </label>
+        <Button onClick={() => void create()} disabled={!name.trim() || busy === "new"}>
+          {busy === "new" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+          Crear y configurar
+        </Button>
+      </div>
+
+      {rows === null ? (
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((r) => (
+            <div
+              key={r.id}
+              className={cn("space-y-3 rounded-xl border bg-card p-4", r.id === account?.id && "border-primary", r.status === "paused" && "opacity-60")}
+            >
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={r.logo_url || "/logo.png"} alt="" className="h-10 w-10 rounded-lg border bg-white object-contain p-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{r.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{r.owner_email ?? "Sin administrador aún"}</p>
+                </div>
+                {r.status === "paused" && <span className="text-xs font-semibold text-amber-600">Pausada</span>}
+                {r.id === account?.id && <span className="text-xs font-semibold text-primary">Actual</span>}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                <Pill on={r.whatsapp} label="WhatsApp" />
+                <Pill on={r.messenger} label="Messenger" />
+                <Pill on={r.instagram} label="Instagram" />
+                <Pill on={r.zauru} label="Zauru" />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {r.members} usuario{r.members === 1 ? "" : "s"} · {r.active_chats_30d} chats activos (30 días)
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" className="flex-1" onClick={() => void enter(r.id)} disabled={busy === r.id}>
+                  {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <LogIn className="mr-1 h-4 w-4" />}
+                  Entrar
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => void toggle(r)} title={r.status === "active" ? "Pausar" : "Reactivar"}>
+                  {r.status === "active" ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="rounded-xl border p-4">
+        <p className="mb-2 text-sm font-semibold">Bitácora de actividad</p>
+        {!audit.length ? (
+          <p className="text-xs text-muted-foreground">Sin movimientos aún.</p>
+        ) : (
+          <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
+            {audit.map((e) => (
+              <li key={e.id} className="flex justify-between gap-2 border-b py-1">
+                <span>
+                  {ACTIONS[e.action] ?? e.action}: <b>{e.account?.name ?? "—"}</b>
+                </span>
+                <span className="shrink-0 text-muted-foreground">
+                  {new Date(e.created_at).toLocaleString("es-GT", { dateStyle: "short", timeStyle: "short" })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    void fetch("/api/platform/me")
+      .then((r) => r.json())
+      .then((j) => setAllowed(!!j.isPlatformAdmin))
+      .catch(() => setAllowed(false));
+  }, []);
+  if (allowed === null) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-10">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (!allowed) return <p className="p-6 text-sm text-muted-foreground">No tienes acceso a esta sección.</p>;
+  return (
+    <MfaGate>
+      <Panel />
+    </MfaGate>
+  );
+}

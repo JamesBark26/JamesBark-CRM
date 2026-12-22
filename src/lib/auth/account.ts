@@ -152,7 +152,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   // RLS, so it stays robust against cache staleness and older schemas.
   const { data: account, error: accountErr } = await supabase
     .from("accounts")
-    .select("id, name")
+    .select("id, name, status")
     .eq("id", data.account_id)
     .maybeSingle();
 
@@ -164,6 +164,12 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     // account_id points at no readable account row — orphaned profile
     // or an RLS gap. Same "can't scope this user" outcome as above.
     throw new ForbiddenError(t("notLinked"));
+  }
+
+  // Empresa pausada por el Super Admin: sólo él puede seguir operando.
+  if ((account as { status?: string }).status === "paused") {
+    const { data: isAdmin } = await supabase.rpc("is_platform_admin");
+    if (!isAdmin) throw new ForbiddenError("Esta empresa está pausada. Contacta al administrador.");
   }
 
   return {

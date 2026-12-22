@@ -139,6 +139,28 @@ function SignupPageInner() {
     );
   }
 
+  // Registro cerrado: las empresas las crea el Super Admin. Sólo se puede
+  // crear cuenta con una invitación (link de "Miembros del equipo").
+  if (!inviteToken && process.env.NEXT_PUBLIC_OPEN_SIGNUP !== "true") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-md border-border bg-card">
+          <CardHeader className="items-center text-center">
+            <CardTitle className="text-xl text-foreground">Registro por invitación</CardTitle>
+            <CardDescription className="text-muted-foreground">
+              Para usar el CRM necesitas una invitación del administrador de tu empresa. Pídele el link de invitación.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-center">
+            <Link href="/login" className="text-sm font-medium text-primary hover:underline">
+              ¿Ya tienes cuenta? Inicia sesión
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-md border-border bg-card">
