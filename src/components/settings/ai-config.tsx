@@ -484,7 +484,7 @@ export function AiConfig() {
                     setCustomModel(true);
                   } else {
                     setCustomModel(false);
-                    setModel(v);
+                    setModel(v ?? "");
                   }
                 }}
                 disabled={disabled}
