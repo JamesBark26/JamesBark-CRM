@@ -1,7 +1,18 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+// Dominio antiguo: las pantallas se mandan al dominio oficial. Las rutas
+// /api/* se quedan (webhooks de Meta y procesos internos siguen llegando).
+const LEGACY_HOSTS = new Set(['jamesbarkcrm.wgroup.com.gt'])
+const OFFICIAL_ORIGIN = 'https://crm.wgroup.com.gt'
+
 export async function middleware(request: NextRequest) {
+  const host = request.headers.get('host')?.toLowerCase() ?? ''
+  if (LEGACY_HOSTS.has(host) && !request.nextUrl.pathname.startsWith('/api/')) {
+    const target = new URL(request.nextUrl.pathname + request.nextUrl.search, OFFICIAL_ORIGIN)
+    return NextResponse.redirect(target, 308)
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
