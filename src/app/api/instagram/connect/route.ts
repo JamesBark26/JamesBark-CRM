@@ -1,9 +1,9 @@
-// GET /api/instagram/connect — inicia sesión con Instagram (sin página de FB). Admin+.
+// GET /api/instagram/connect — Instagram sin página (inicio de sesión unificado de Meta). Admin+.
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { IG_SCOPES, IG_STATE_COOKIE, igEnv, igRedirectUri } from "@/lib/instagram/login";
+import { IG_STATE_COOKIE, igAuthorizeUrl, igEnv } from "@/lib/instagram/login";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ function back(request: Request, error: string) {
 }
 
 export async function GET(request: Request) {
-  const { appId, ready } = igEnv();
+  const { ready } = igEnv();
   if (!ready) return back(request, "not_configured");
 
   const supabase = await createClient();
@@ -40,13 +40,5 @@ export async function GET(request: Request) {
     maxAge: 600,
   });
 
-  const url = new URL("https://www.instagram.com/oauth/authorize");
-  url.searchParams.set("client_id", appId!);
-  url.searchParams.set("redirect_uri", igRedirectUri(request.url));
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", IG_SCOPES);
-  url.searchParams.set("state", state);
-  url.searchParams.set("enable_fb_login", "0");
-  url.searchParams.set("force_authentication", "1");
-  return NextResponse.redirect(url.toString());
+  return NextResponse.redirect(igAuthorizeUrl(request.url, state));
 }

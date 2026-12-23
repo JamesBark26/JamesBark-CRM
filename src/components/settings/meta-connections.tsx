@@ -95,7 +95,7 @@ export function MetaConnections() {
           .from('meta_connections')
           .select('*')
           .eq('account_id', acctId)
-          .neq('instagram_via', 'instagram_login')
+          .not('instagram_via', 'in', '(instagram_login,unified_login)')
           .order('created_at', { ascending: true })
           .limit(1);
 

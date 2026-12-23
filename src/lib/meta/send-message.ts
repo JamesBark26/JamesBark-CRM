@@ -119,7 +119,7 @@ export async function sendMetaMessageToConversation(
   const connection =
     (channel === 'instagram'
       ? rows?.find((r) => r.instagram_account_id && r.instagram_enabled)
-      : rows?.find((r) => r.instagram_via !== 'instagram_login')) ?? rows?.[0];
+      : rows?.find((r) => r.instagram_via !== 'instagram_login' && r.instagram_via !== 'unified_login')) ?? rows?.[0];
   if (connError || !connection) {
     throw new SendMessageError(
       'meta_not_configured',

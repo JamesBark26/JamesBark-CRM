@@ -14,7 +14,7 @@ export async function GET() {
       .from("meta_connections")
       .select("instagram_username, instagram_enabled, status, connected_at, instagram_token_expires_at")
       .eq("account_id", ctx.accountId)
-      .eq("instagram_via", "instagram_login")
+      .in("instagram_via", ["instagram_login", "unified_login"])
       .maybeSingle();
     return NextResponse.json({ configured: igEnv().ready, connection: data ?? null });
   } catch (err) {
@@ -29,7 +29,7 @@ export async function DELETE() {
       .from("meta_connections")
       .delete()
       .eq("account_id", ctx.accountId)
-      .eq("instagram_via", "instagram_login");
+      .in("instagram_via", ["instagram_login", "unified_login"]);
     if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (err) {

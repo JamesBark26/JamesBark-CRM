@@ -7,7 +7,8 @@ import { encrypt } from "@/lib/whatsapp/encryption";
 import {
   IG_STATE_COOKIE,
   exchangeInstagramCode,
-  getInstagramMe,
+  getAuthorizedInstagramIds,
+  getInstagramAccount,
   igEnv,
   igRedirectUri,
   subscribeInstagramWebhooks,
@@ -52,8 +53,10 @@ export async function GET(request: Request) {
   try {
     // Instagram agrega "#_" al code a veces.
     const { token, expiresAt } = await exchangeInstagramCode(code.replace(/#_$/, ""), igRedirectUri(request.url));
-    const me = await getInstagramMe(token);
-    await subscribeInstagramWebhooks(token);
+    const ids = await getAuthorizedInstagramIds(token);
+    if (!ids.length) return back(request, "no_instagram");
+    const me = await getInstagramAccount(ids[0], token);
+    const subscribed = await subscribeInstagramWebhooks(me.id, token);
 
     const db = createServiceClient();
     // Una cuenta de IG sólo puede estar en una empresa.
@@ -72,12 +75,12 @@ export async function GET(request: Request) {
       instagram_account_id: me.id,
       instagram_username: me.username ?? null,
       page_access_token: encrypt(token),
-      instagram_token_expires_at: expiresAt.toISOString(),
-      instagram_via: "instagram_login",
+      instagram_token_expires_at: expiresAt ? expiresAt.toISOString() : null,
+      instagram_via: "unified_login",
       messenger_enabled: false,
       instagram_enabled: true,
       status: "connected",
-      last_error: null,
+      last_error: subscribed ? null : "No se pudo suscribir el webhook de Instagram",
       connected_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };

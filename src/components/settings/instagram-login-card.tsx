@@ -18,11 +18,12 @@ interface Conn {
 }
 
 const ERRORS: Record<string, string> = {
-  not_configured: "Falta activar \"Instagram con inicio de sesión de Instagram\" en la app de Meta (pendiente).",
+  not_configured: "Falta la configuración de la app de Meta.",
+  no_instagram: "No se recibió ninguna cuenta de Instagram. Al iniciar sesión, selecciona la cuenta de Instagram de la marca.",
   forbidden: "Solo un administrador puede conectar Instagram.",
   cancelled: "Se canceló el inicio de sesión de Instagram.",
   bad_state: "La sesión expiró. Intenta de nuevo.",
-  exchange_failed: "Instagram no aceptó la conexión. Revisa que la cuenta sea profesional y tenga rol en la app.",
+  exchange_failed: "Meta no aceptó la conexión. Revisa que la cuenta de Instagram sea profesional y que quien inicia sesión tenga rol en la app (mientras Meta aprueba la revisión).",
   in_use: "Esa cuenta de Instagram ya está conectada en otra empresa.",
   save_failed: "No se pudo guardar la conexión.",
   missing_code: "Instagram no devolvió el código. Intenta de nuevo.",
