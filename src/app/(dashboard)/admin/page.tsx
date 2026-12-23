@@ -26,6 +26,17 @@ interface Row {
   page_name: string | null;
   active_chats_30d: number;
 }
+interface CompanyStat {
+  account_id: string;
+  name: string;
+  logo_url: string | null;
+  new_conversations: number;
+  inbound: number;
+  outbound: number;
+  orders: number;
+  sales_total: number;
+  appointments: number;
+}
 interface UserRow {
   email: string;
   name: string | null;
@@ -66,6 +77,7 @@ function Panel() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [stats, setStats] = useState<CompanyStat[]>([]);
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("GTQ");
   const [busy, setBusy] = useState<string | null>(null);
@@ -76,6 +88,10 @@ function Panel() {
       fetch("/api/platform/audit"),
       fetch("/api/platform/users"),
     ]);
+    void fetch("/api/platform/analytics")
+      .then((r) => r.json())
+      .then((j) => setStats(j.companies ?? []))
+      .catch(() => {});
     const ja = await a.json().catch(() => ({}));
     const jb = await b.json().catch(() => ({}));
     const jc = await c.json().catch(() => ({}));
@@ -204,6 +220,48 @@ function Panel() {
           ))}
         </div>
       )}
+
+      <div className="rounded-xl border p-4">
+        <p className="mb-2 text-sm font-semibold">Comparativo de empresas · últimos 30 días</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="py-1 pr-2 font-medium">Empresa</th>
+                <th className="py-1 pr-2 font-medium">Mensajes recibidos</th>
+                <th className="py-1 pr-2 text-right font-medium">Enviados</th>
+                <th className="py-1 pr-2 text-right font-medium">Chats nuevos</th>
+                <th className="py-1 pr-2 text-right font-medium">Órdenes</th>
+                <th className="py-1 pr-2 text-right font-medium">Vendido</th>
+                <th className="py-1 text-right font-medium">Citas</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.map((c) => {
+                const max = Math.max(1, ...stats.map((x) => x.inbound));
+                return (
+                  <tr key={c.account_id} className="border-t">
+                    <td className="py-1.5 pr-2 font-medium">{c.name}</td>
+                    <td className="py-1.5 pr-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-2 w-28 rounded bg-muted">
+                          <div className="h-2 rounded bg-[#257de0] dark:bg-[#338ced]" style={{ width: `${(c.inbound / max) * 100}%` }} />
+                        </div>
+                        <span className="tabular-nums">{c.inbound}</span>
+                      </div>
+                    </td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{c.outbound}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{c.new_conversations}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{c.orders}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">Q{Number(c.sales_total).toLocaleString("es-GT")}</td>
+                    <td className="py-1.5 text-right tabular-nums">{c.appointments}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div className="rounded-xl border p-4">
         <p className="mb-2 text-sm font-semibold">Usuarios ({users.length})</p>
