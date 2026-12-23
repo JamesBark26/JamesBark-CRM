@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Loader2, CheckCircle2, Trash2, Eye, EyeOff, ChevronRight } from 'lucide-react';
+import { Loader2, CheckCircle2, Trash2, Eye, EyeOff, ChevronRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -31,9 +31,38 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic (Claude)',
+const GEMINI_HOST = 'generativelanguage.googleapis.com';
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/openai';
+const OTHER_MODEL = '__other__';
+
+type Brand = 'openai' | 'anthropic' | 'gemini' | 'custom';
+type ModelOption = { id: string; name: string; tag?: string };
+
+const BRANDS: { id: Brand; label: string; hint: string }[] = [
+  { id: 'openai', label: 'OpenAI (ChatGPT)', hint: 'Clave de platform.openai.com' },
+  { id: 'anthropic', label: 'Anthropic (Claude)', hint: 'Clave de console.anthropic.com' },
+  { id: 'gemini', label: 'Google (Gemini)', hint: 'Clave de aistudio.google.com · tiene plan gratis' },
+  { id: 'custom', label: 'Otro compatible', hint: 'Groq, OpenRouter, etc.' },
+];
+
+// Recomendados mientras no se consulta la cuenta (los nombres cambian seguido;
+// con “Ver modelos de mi cuenta” se traen los reales).
+const SUGGESTED: Record<Brand, ModelOption[]> = {
+  openai: [
+    { id: 'gpt-5.4-mini', name: 'GPT-5.4 mini', tag: 'rápido y económico' },
+    { id: 'gpt-5.5', name: 'GPT-5.5', tag: 'más inteligente' },
+  ],
+  anthropic: [
+    { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', tag: 'rápido y económico' },
+    { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', tag: 'equilibrado' },
+    { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', tag: 'más inteligente' },
+  ],
+  gemini: [
+    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'rápido y económico' },
+    { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', tag: 'equilibrado' },
+    { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro', tag: 'más inteligente' },
+  ],
+  custom: [],
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
@@ -120,16 +149,65 @@ export function AiConfig() {
     void fetchAccountMembers().then(setMembers);
   }, [accountId, fetchConfig]);
 
-  // Swap the model default when the provider changes, unless the user
-  // typed a custom model.
-  const handleProviderChange = (next: AiProvider) => {
-    setProvider(next);
-    const isDefaultModel =
-      model === AI_PROVIDER_DEFAULT_MODEL.openai ||
-      model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
-      model === AI_PROVIDER_DEFAULT_MODEL.openai_compatible ||
-      model.trim() === '';
-    if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
+  // ---- Proveedor visible (Gemini usa el formato compatible con OpenAI) ----
+  const brand: Brand =
+    provider === 'openai_compatible'
+      ? baseUrl.includes(GEMINI_HOST) ? 'gemini' : 'custom'
+      : provider;
+  const [customModel, setCustomModel] = useState(false);
+  const [fetchedModels, setFetchedModels] = useState<ModelOption[] | null>(null);
+  const [loadingModels, setLoadingModels] = useState(false);
+
+  const selectBrand = (b: Brand) => {
+    setFetchedModels(null);
+    setCustomModel(false);
+    if (b === 'gemini') {
+      setProvider('openai_compatible');
+      setBaseUrl(GEMINI_BASE);
+      setModel(SUGGESTED.gemini[0].id);
+    } else if (b === 'custom') {
+      setProvider('openai_compatible');
+      if (baseUrl.includes(GEMINI_HOST)) setBaseUrl('');
+      setModel('');
+      setCustomModel(true);
+    } else {
+      setProvider(b);
+      setModel(SUGGESTED[b][0].id);
+    }
+  };
+
+  const modelOptions: ModelOption[] = (() => {
+    const list = fetchedModels ?? SUGGESTED[brand];
+    if (model && !customModel && !list.some((m) => m.id === model)) return [{ id: model, name: model }, ...list];
+    return list;
+  })();
+
+  const loadModels = async () => {
+    setLoadingModels(true);
+    try {
+      const res = await fetch('/api/ai/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
+          api_key: keyEdited ? apiKey.trim() : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error ?? 'No se pudieron cargar los modelos');
+        return;
+      }
+      const tags = new Map(SUGGESTED[brand].map((m) => [m.id, m.tag]));
+      const list: ModelOption[] = (data.models ?? []).map((m: ModelOption) => ({ ...m, tag: tags.get(m.id) }));
+      setFetchedModels(list);
+      toast.success(`${list.length} modelos encontrados en tu cuenta.`);
+    } catch {
+      toast.error('No se pudieron cargar los modelos');
+    } finally {
+      setLoadingModels(false);
+    }
   };
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
@@ -300,7 +378,7 @@ export function AiConfig() {
             <p className="mt-1 text-sm">{status.text}</p>
             {configured && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Usando {provider === 'anthropic' ? 'Claude (Anthropic)' : provider === 'openai' ? 'OpenAI' : 'API compatible'} · {model}
+                Usando {BRANDS.find((x) => x.id === brand)?.label} · {model}
               </p>
             )}
           </div>
@@ -318,121 +396,147 @@ export function AiConfig() {
       </div>
 
       {/* Paso 1 */}
-      <Step n={1} done={step1Done} title="Conectar la IA" desc="Elige el proveedor y pega tu clave. La clave se guarda cifrada y no se vuelve a mostrar.">
+      <Step n={1} done={step1Done} title="Conectar la IA" desc="Escoge el proveedor, pega tu clave y elige el modelo. La clave se guarda cifrada y no se vuelve a mostrar.">
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>Proveedor</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(['openai', 'anthropic'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleProviderChange(p)}
-                  className={`rounded-lg border p-3 text-left text-sm transition ${provider === p ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'}`}
-                >
-                  <p className="font-semibold">{p === 'openai' ? 'OpenAI (ChatGPT)' : 'Anthropic (Claude)'}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {p === 'openai' ? 'Clave de platform.openai.com — empieza con sk-' : 'Clave de console.anthropic.com — empieza con sk-ant-'}
-                  </p>
-                </button>
-              ))}
-            </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {BRANDS.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => selectBrand(b.id)}
+                className={`rounded-lg border p-3 text-left text-sm transition ${brand === b.id ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'}`}
+              >
+                <p className="font-semibold">{b.label}</p>
+                <p className="text-xs text-muted-foreground">{b.hint}</p>
+              </button>
+            ))}
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="ai-key">Clave de la IA</Label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  id="ai-key"
-                  type={showKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    setKeyEdited(true);
-                  }}
-                  onFocus={() => {
-                    if (!keyEdited && hasStoredKey) {
-                      setApiKey('');
+          {brand === 'gemini' && (
+            <p className="rounded-md bg-sky-500/10 px-3 py-2 text-xs text-sky-700 dark:text-sky-300">
+              Saca tu clave gratis en <b>aistudio.google.com</b> → “Get API key”. El plan gratis tiene límite de mensajes por minuto y por día, y Google puede usar esos datos para mejorar sus productos; el plan de pago no.
+            </p>
+          )}
+
+          {brand === 'custom' && (
+            <div className="space-y-2">
+              <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
+              <Input id="ai-base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" disabled={disabled} autoComplete="off" />
+              <p className="text-xs text-muted-foreground">{t('baseUrlHint')}</p>
+            </div>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="ai-key">Clave de la IA</Label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    id="ai-key"
+                    type={showKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => {
+                      setApiKey(e.target.value);
                       setKeyEdited(true);
-                    }
-                  }}
-                  placeholder={KEY_PLACEHOLDER[provider]}
-                  disabled={disabled}
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowKey((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  tabIndex={-1}
-                >
-                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    }}
+                    onBlur={() => {
+                      if (keyEdited && apiKey.trim().length > 15) void loadModels();
+                    }}
+                    onFocus={() => {
+                      if (!keyEdited && hasStoredKey) {
+                        setApiKey('');
+                        setKeyEdited(true);
+                      }
+                    }}
+                    placeholder={brand === 'gemini' ? 'AIza...' : KEY_PLACEHOLDER[provider]}
+                    disabled={disabled}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    tabIndex={-1}
+                  >
+                    {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <Button variant="outline" onClick={handleTest} disabled={disabled || testing}>
+                  {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                  Probar
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="ai-model">Modelo</Label>
+                <button type="button" onClick={() => void loadModels()} disabled={disabled || loadingModels} className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50">
+                  {loadingModels ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                  Ver modelos de mi cuenta
                 </button>
               </div>
-              <Button variant="outline" onClick={handleTest} disabled={disabled || testing}>
-                {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                Probar
-              </Button>
+              <Select
+                value={customModel ? OTHER_MODEL : model || undefined}
+                onValueChange={(v) => {
+                  if (v === OTHER_MODEL) {
+                    setCustomModel(true);
+                  } else {
+                    setCustomModel(false);
+                    setModel(v);
+                  }
+                }}
+                disabled={disabled}
+              >
+                <SelectTrigger id="ai-model"><SelectValue placeholder="Escoge un modelo" /></SelectTrigger>
+                <SelectContent>
+                  {modelOptions.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                      {m.tag ? ` — ${m.tag}` : ''}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={OTHER_MODEL}>Otro… (escribirlo)</SelectItem>
+                </SelectContent>
+              </Select>
+              {customModel && (
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="nombre-exacto-del-modelo" disabled={disabled} />
+              )}
+              <p className="text-xs text-muted-foreground">
+                {fetchedModels ? `${fetchedModels.length} modelos disponibles en tu cuenta.` : 'Recomendados. Pega tu clave para ver todos los de tu cuenta.'}
+              </p>
             </div>
           </div>
 
           <details className="group rounded-lg border px-3 py-2">
             <summary className="flex cursor-pointer items-center gap-1 text-sm font-medium text-muted-foreground">
-              <ChevronRight className="h-4 w-4 transition group-open:rotate-90" /> Opciones avanzadas (opcional)
+              <ChevronRight className="h-4 w-4 transition group-open:rotate-90" /> Búsqueda inteligente (opcional)
             </summary>
-            <div className="mt-3 space-y-4 pb-1">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Otro proveedor</Label>
-                  <Select value={provider} onValueChange={(v) => handleProviderChange(v as AiProvider)} disabled={disabled}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
-                      <SelectItem value="anthropic">{PROVIDER_LABEL.anthropic}</SelectItem>
-                      <SelectItem value="openai_compatible">{t('providerOpenAiCompatible')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="ai-model">Modelo</Label>
-                  <Input id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]} disabled={disabled} />
-                  <p className="text-xs text-muted-foreground">Si no sabes, deja el que viene puesto.</p>
-                </div>
-                {provider === 'openai_compatible' && (
-                  <div className="space-y-2 sm:col-span-2">
-                    <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
-                    <Input id="ai-base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" disabled={disabled} autoComplete="off" />
-                    <p className="text-xs text-muted-foreground">{t('baseUrlHint')}</p>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="ai-embeddings-key">Clave para búsqueda inteligente (OpenAI)</Label>
-                <Input
-                  id="ai-embeddings-key"
-                  type="password"
-                  value={embeddingsKey}
-                  onChange={(e) => {
-                    setEmbeddingsKey(e.target.value);
+            <div className="mt-3 space-y-2 pb-1">
+              <Label htmlFor="ai-embeddings-key">Clave de OpenAI para búsqueda inteligente</Label>
+              <Input
+                id="ai-embeddings-key"
+                type="password"
+                value={embeddingsKey}
+                onChange={(e) => {
+                  setEmbeddingsKey(e.target.value);
+                  setEmbeddingsKeyEdited(true);
+                }}
+                onFocus={() => {
+                  if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
+                    setEmbeddingsKey('');
                     setEmbeddingsKeyEdited(true);
-                  }}
-                  onFocus={() => {
-                    if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                      setEmbeddingsKey('');
-                      setEmbeddingsKeyEdited(true);
-                    }
-                  }}
-                  placeholder="sk-... (OpenAI)"
-                  disabled={disabled}
-                  autoComplete="off"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Ayuda al agente a encontrar mejor la información del paso 2 aunque el cliente use otras palabras. Sin ella, busca por palabras exactas.
-                  {provider === 'openai' ? ' Puede ser la misma clave de arriba.' : ''}
-                </p>
-              </div>
+                  }
+                }}
+                placeholder="sk-... (OpenAI)"
+                disabled={disabled}
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Ayuda al agente a encontrar mejor la información del paso 2 aunque el cliente use otras palabras. Sin ella, busca por palabras exactas.
+                {provider === 'openai' ? ' Puede ser la misma clave de arriba.' : ''}
+              </p>
             </div>
           </details>
         </div>
