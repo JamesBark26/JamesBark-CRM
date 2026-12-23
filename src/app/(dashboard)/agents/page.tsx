@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bot, Sparkles, Settings2, BarChart3 } from 'lucide-react';
+import { Bot, MessageCircle, Settings2, BarChart3 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiUsageCard } from '@/components/agents/ai-usage';
@@ -39,7 +39,7 @@ export default function AgentsPage() {
   }, []);
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-4xl">
       <div className="flex items-center gap-2">
         <Bot className="h-6 w-6 text-primary" />
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -57,15 +57,15 @@ export default function AgentsPage() {
           className="mt-6"
         >
           <TabsList>
-            <TabsTrigger value="playground">
-              <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
-            </TabsTrigger>
             <TabsTrigger value="setup">
-              <Settings2 className="mr-1.5 h-4 w-4" /> {t('tabSetup')}
+              <Settings2 className="mr-1.5 h-4 w-4" /> Configurar
+            </TabsTrigger>
+            <TabsTrigger value="playground">
+              <MessageCircle className="mr-1.5 h-4 w-4" /> Probar
             </TabsTrigger>
             {canViewUsage && (
               <TabsTrigger value="usage">
-                <BarChart3 className="mr-1.5 h-4 w-4" /> {t('tabUsage')}
+                <BarChart3 className="mr-1.5 h-4 w-4" /> Consumo
               </TabsTrigger>
             )}
           </TabsList>
