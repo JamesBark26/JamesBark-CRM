@@ -15,6 +15,7 @@ import {
   User,
   UsersRound,
   Zap,
+  Headset,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -39,6 +40,7 @@ export const SETTINGS_SECTIONS = [
   'brand',
   'deals',
   'sales',
+  'service',
   'appointments',
   'zauru',
   'members',
@@ -78,6 +80,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace', adminOnly: true },
   appointments: { id: 'appointments', label: 'Appointments', icon: CalendarClock, group: 'workspace', adminOnly: true },
   zauru: { id: 'zauru', label: 'Zauru (inventory)', icon: Boxes, group: 'workspace', adminOnly: true },
+  service: { id: 'service', label: 'Customer service', icon: Headset, group: 'workspace', adminOnly: true },
   sales: { id: 'sales', label: 'Sales automation', icon: Workflow, group: 'workspace', adminOnly: true },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace', adminOnly: true },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace', adminOnly: true },

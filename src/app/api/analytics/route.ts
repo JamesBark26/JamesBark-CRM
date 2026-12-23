@@ -27,7 +27,12 @@ export async function GET(request: Request) {
       p_tz: tzRow?.timezone ?? "America/Guatemala",
     });
     if (error) throw error;
-    return NextResponse.json(data);
+    const { data: csat } = await db.rpc("crm_csat", {
+      p_account: ctx.accountId,
+      p_from: from.toISOString(),
+      p_to: to.toISOString(),
+    });
+    return NextResponse.json({ ...(data as object), csat: csat ?? null });
   } catch (err) {
     return toErrorResponse(err);
   }

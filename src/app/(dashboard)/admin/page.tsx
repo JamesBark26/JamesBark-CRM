@@ -222,7 +222,10 @@ function Panel() {
       )}
 
       <div className="rounded-xl border p-4">
-        <p className="mb-2 text-sm font-semibold">Comparativo de empresas · últimos 30 días</p>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-sm font-semibold">Comparativo de empresas · últimos 30 días</p>
+          <a href="/admin/analytics" className="text-xs font-medium text-primary hover:underline">Ver analíticas completas →</a>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-muted-foreground">
@@ -295,6 +298,8 @@ function Panel() {
         </div>
       </div>
 
+      <ErrorLog />
+
       <div className="rounded-xl border p-4">
         <p className="mb-2 text-sm font-semibold">Bitácora de actividad</p>
         {!audit.length ? (
@@ -314,6 +319,46 @@ function Panel() {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+function ErrorLog() {
+  const [errors, setErrors] = useState<{ id: number; created_at: string; source: string; message: string }[] | null>(null);
+  useEffect(() => {
+    void fetch("/api/platform/errors")
+      .then((r) => r.json())
+      .then((j) => setErrors(j.errors ?? []))
+      .catch(() => setErrors([]));
+  }, []);
+  const last24 = (errors ?? []).filter((e) => Date.parse(e.created_at) > Date.now() - 86_400_000).length;
+  return (
+    <div className="rounded-xl border p-4">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-sm font-semibold">Errores del sistema</p>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${last24 ? "bg-red-500/15 text-red-600" : "bg-emerald-500/15 text-emerald-600"}`}>
+          {last24 ? `${last24} en las últimas 24 h` : "Todo bien en las últimas 24 h"}
+        </span>
+      </div>
+      {!errors ? (
+        <p className="text-xs text-muted-foreground">Cargando…</p>
+      ) : !errors.length ? (
+        <p className="text-xs text-muted-foreground">Sin errores registrados.</p>
+      ) : (
+        <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
+          {errors.map((e) => (
+            <li key={e.id} className="border-b py-1">
+              <div className="flex justify-between gap-2">
+                <b className="truncate">{e.source}</b>
+                <span className="shrink-0 text-muted-foreground">
+                  {new Date(e.created_at).toLocaleString("es-GT", { dateStyle: "short", timeStyle: "short" })}
+                </span>
+              </div>
+              <p className="break-words text-muted-foreground">{e.message}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

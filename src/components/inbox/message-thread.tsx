@@ -686,6 +686,15 @@ export function MessageThread({
         .update({ status })
         .eq("id", conversation.id);
 
+      if (status === "closed") {
+        // Encuesta de satisfacción (si la empresa la activó). Sin bloquear.
+        void fetch("/api/service/csat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation_id: conversation.id }),
+        }).catch(() => {});
+      }
+
       onStatusChange(conversation.id, status);
     },
     [conversation, onStatusChange]

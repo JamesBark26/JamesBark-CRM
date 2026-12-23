@@ -21,6 +21,7 @@ import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
+import { handleServiceInbound } from '@/lib/service/inbound'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   handleTemplateWebhookChange,
@@ -958,7 +959,18 @@ async function processMessage(
           interactive_reply_id: interactiveReplyId ?? undefined,
         },
       })
-  const contentConsumed = flowConsumed || automationConsumed
+  // Atención al cliente: respuesta a encuesta 1-5 y mensaje fuera de horario.
+  const serviceConsumed =
+    !flowConsumed && !automationConsumed && !interactiveReplyId && inboundText.trim()
+      ? await handleServiceInbound({
+          accountId,
+          conversationId: conversation.id,
+          contactId: contactRecord.id,
+          userId: configOwnerUserId,
+          text: inboundText,
+        })
+      : false
+  const contentConsumed = flowConsumed || automationConsumed || serviceConsumed
 
   const automationTriggers: (
     | 'new_contact_created'

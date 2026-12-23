@@ -72,6 +72,9 @@ export function PlatformSwitcher({ onNavigate }: { onNavigate?: () => void }) {
           {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
         </div>
       ) : null}
+      <Link href="/admin/analytics" onClick={onNavigate} className="block text-xs font-medium text-primary hover:underline">
+        📊 Analíticas de todas las empresas
+      </Link>
       <Link href="/admin" onClick={onNavigate} className="block text-xs font-medium text-primary hover:underline">
         {me.aal2 ? "Panel de empresas →" : "Verificar código para cambiar de empresa →"}
       </Link>

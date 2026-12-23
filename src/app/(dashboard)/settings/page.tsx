@@ -21,6 +21,7 @@ import { DealsSettings } from '@/components/settings/deals-settings';
 import { BrandSettings } from '@/components/settings/brand-settings';
 import { ZauruSettings } from '@/components/settings/zauru-settings';
 import { SalesAutomationSettings } from '@/components/settings/sales-automation-settings';
+import { ServiceSettings } from '@/components/settings/service-settings';
 import { AppointmentsSettings } from '@/components/settings/appointments-settings';
 import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
@@ -104,6 +105,7 @@ function SettingsPageInner() {
     zauru: <ZauruSettings />,
     deals: <DealsSettings />,
     sales: <SalesAutomationSettings />,
+    service: <ServiceSettings />,
     appointments: <AppointmentsSettings />,
     members: <MembersTab />,
     api: <ApiKeysSettings />,

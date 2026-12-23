@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 const LEGACY_HOSTS = new Set(['jamesbarkcrm.wgroup.com.gt'])
 const OFFICIAL_ORIGIN = 'https://crm.wgroup.com.gt'
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   if (LEGACY_HOSTS.has(host) && !request.nextUrl.pathname.startsWith('/api/')) {
     const target = new URL(request.nextUrl.pathname + request.nextUrl.search, OFFICIAL_ORIGIN)

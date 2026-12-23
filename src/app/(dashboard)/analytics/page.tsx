@@ -47,6 +47,7 @@ interface Data {
     sales_total: number;
     appointments: number;
   }[];
+  csat?: { responses: number; avg: number | null; dist: Record<string, number> } | null;
   funnel: {
     pipeline: string | null;
     stages: { name: string; color: string; count: number; value: number }[];
@@ -278,7 +279,7 @@ export default function AnalyticsPage() {
       ) : (
         <>
           {/* Resumen */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Tile label="Chats nuevos" value={String(s!.new_conversations)} />
             <Tile label="Mensajes recibidos" value={String(s!.inbound)} hint={`${s!.outbound} enviados`} />
             <Tile
@@ -292,6 +293,11 @@ export default function AnalyticsPage() {
               label="Citas"
               value={String(s!.appointments)}
               hint={`${s!.appointments_done} realizadas · ${s!.appointments_no_show} no asistió`}
+            />
+            <Tile
+              label="Satisfacción"
+              value={data.csat?.avg != null ? `${Number(data.csat.avg).toFixed(1)} / 5` : "—"}
+              hint={data.csat?.responses ? `${data.csat.responses} encuesta${data.csat.responses === 1 ? "" : "s"}` : "Actívala en Atención al cliente"}
             />
           </div>
 
