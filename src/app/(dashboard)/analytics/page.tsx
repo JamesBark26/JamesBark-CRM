@@ -18,6 +18,7 @@ import {
 } from "recharts";
 
 import { useAuth } from "@/hooks/use-auth";
+import { GlobalAnalytics } from "@/components/platform/global-analytics";
 import { cn } from "@/lib/utils";
 
 interface Data {
@@ -171,7 +172,7 @@ function Legend({ items }: { items: { label: string; color: string }[] }) {
   );
 }
 
-export default function AnalyticsPage() {
+function CompanyAnalytics() {
   const { canEditSettings, loading: authLoading } = useAuth();
   const dark = useDark();
   const colors = dark ? SERIES.dark : SERIES.light;
@@ -495,4 +496,23 @@ export default function AnalyticsPage() {
       )}
     </div>
   );
+}
+
+// En modo Super Admin (fuera de las empresas) se ven todas las empresas juntas.
+export default function AnalyticsPage() {
+  const [mode, setMode] = useState<"loading" | "global" | "company">("loading");
+  useEffect(() => {
+    void fetch("/api/platform/me")
+      .then((r) => r.json())
+      .then((j) => setMode(j.isPlatformAdmin && j.inHome ? "global" : "company"))
+      .catch(() => setMode("company"));
+  }, []);
+  if (mode === "loading") {
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  return mode === "global" ? <GlobalAnalytics showBack={false} /> : <CompanyAnalytics />;
 }

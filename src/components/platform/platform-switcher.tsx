@@ -14,7 +14,7 @@ interface Acc { id: string; name: string; status: string }
 
 export function PlatformSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const { account } = useAuth();
-  const [me, setMe] = useState<{ isPlatformAdmin: boolean; aal2: boolean } | null>(null);
+  const [me, setMe] = useState<{ isPlatformAdmin: boolean; aal2: boolean; homeAccountId?: string; inHome?: boolean } | null>(null);
   const [list, setList] = useState<Acc[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -37,12 +37,15 @@ export function PlatformSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const change = async (id: string) => {
     if (!id || id === account?.id) return;
     setBusy(true);
-    const r = await fetch("/api/platform/switch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ account_id: id }),
-    });
-    if (r.ok) window.location.href = "/inbox";
+    const home = id === me.homeAccountId;
+    const r = home
+      ? await fetch("/api/platform/home", { method: "POST" })
+      : await fetch("/api/platform/switch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id: id }),
+        });
+    if (r.ok) window.location.href = home ? "/analytics" : "/inbox";
     else {
       setBusy(false);
       toast.error("No se pudo cambiar de empresa");
@@ -63,6 +66,7 @@ export function PlatformSwitcher({ onNavigate }: { onNavigate?: () => void }) {
             className="h-8 w-full rounded-md border bg-background px-2 text-xs font-medium"
             aria-label="Empresa"
           >
+            {me.homeAccountId && <option value={me.homeAccountId}>★ SUPER ADMIN (todas las empresas)</option>}
             {list.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}{a.status === "paused" ? " (pausada)" : ""}
@@ -72,9 +76,6 @@ export function PlatformSwitcher({ onNavigate }: { onNavigate?: () => void }) {
           {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
         </div>
       ) : null}
-      <Link href="/admin/analytics" onClick={onNavigate} className="block text-xs font-medium text-primary hover:underline">
-        📊 Analíticas de todas las empresas
-      </Link>
       <Link href="/admin" onClick={onNavigate} className="block text-xs font-medium text-primary hover:underline">
         {me.aal2 ? "Panel de empresas →" : "Verificar código para cambiar de empresa →"}
       </Link>

@@ -152,6 +152,7 @@ function Panel() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 lg:p-6">
+      <HomeCard />
       <div>
         <h1 className="flex items-center gap-2 text-xl font-bold">
           <Building2 className="h-5 w-5" /> Empresas
@@ -359,6 +360,43 @@ function ErrorLog() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function HomeCard() {
+  const [busy, setBusy] = useState(false);
+  const [inHome, setInHome] = useState(false);
+  useEffect(() => {
+    void fetch("/api/platform/me")
+      .then((r) => r.json())
+      .then((j) => setInHome(!!j.inHome))
+      .catch(() => {});
+  }, []);
+  const go = async () => {
+    setBusy(true);
+    const r = await fetch("/api/platform/home", { method: "POST" });
+    if (r.ok) window.location.href = "/analytics";
+    else setBusy(false);
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
+      <div>
+        <p className="font-semibold">★ Regresar a Super Admin</p>
+        <p className="text-sm text-muted-foreground">
+          {inHome
+            ? "Ya estás en modo Super Admin. En Analíticas (menú lateral) ves todas las empresas juntas."
+            : "Sal de la empresa actual y ve las analíticas de todas las empresas desde el menú lateral."}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => (inHome ? (window.location.href = "/analytics") : void go())}
+        disabled={busy}
+        className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+      >
+        {busy ? "Cambiando…" : inHome ? "Ver analíticas" : "Regresar a Super Admin"}
+      </button>
     </div>
   );
 }

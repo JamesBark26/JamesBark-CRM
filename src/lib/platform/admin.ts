@@ -67,3 +67,17 @@ export async function switchToAccount(userId: string, accountId: string) {
   if (error) throw error;
   await audit(userId, "switch_account", accountId);
 }
+
+/** Espacio "Super Admin" (fuera de las empresas) del usuario. */
+export async function getPlatformHome(userId: string): Promise<string> {
+  const db = createServiceClient();
+  const { data } = await db.from("accounts").select("id").eq("owner_user_id", userId).eq("is_platform_home", true).maybeSingle();
+  if (data?.id) return data.id as string;
+  const { data: created, error } = await db
+    .from("accounts")
+    .insert({ name: "Super Admin", owner_user_id: userId, is_company: false, is_platform_home: true })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return created.id as string;
+}
