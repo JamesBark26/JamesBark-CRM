@@ -114,7 +114,6 @@ const navItems: NavItem[] = [
     href: "/analytics",
     labelKey: "analytics",
     icon: BarChart3,
-    soon: true,
     minRole: "admin",
   },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio, minRole: "admin" },
