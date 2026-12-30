@@ -162,8 +162,13 @@ export async function sendMetaMessageToConversation(
   // ---- send ----------------------------------------------------
   // Instagram sends go through the IG account id, Messenger through
   // the Page id. Both authenticate with the same Page token.
+  // Instagram conectado por página: Meta pide enviar por la PÁGINA
+  // (/{page-id}/messages). Por el id de Instagram el texto pasa, pero las
+  // imágenes fallan con "Unsupported request". Sin página (inicio de sesión
+  // unificado) sólo queda el id de Instagram.
   const senderId =
-    channel === 'instagram'
+    channel === 'instagram' &&
+    (connection.instagram_via === 'unified_login' || !connection.page_id || String(connection.page_id).startsWith('iglogin:'))
       ? connection.instagram_account_id
       : connection.page_id;
 
