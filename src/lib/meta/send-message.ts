@@ -167,35 +167,37 @@ export async function sendMetaMessageToConversation(
       ? connection.instagram_account_id
       : connection.page_id;
 
+  // Messenger/Instagram no aceptan texto junto a una imagen: se manda la
+  // imagen y, si trae descripción (p. ej. nombre y precio del producto),
+  // enseguida un segundo mensaje con ese texto. Instagram tampoco acepta
+  // `is_reusable` (Meta responde "Unsupported request").
   const messageBody =
     messageType === 'text'
       ? { text: contentText }
       : {
           attachment: {
             type: messageType === 'document' ? 'file' : messageType,
-            // is_reusable lets Meta cache the upload; without it every
-            // resend re-fetches the URL from our storage.
-            payload: { url: mediaUrl, is_reusable: true },
+            payload:
+              channel === 'instagram'
+                ? { url: mediaUrl }
+                : { url: mediaUrl, is_reusable: true },
           },
         };
 
   const viaInstagramLogin = connection.instagram_via === 'instagram_login';
-  const res = await fetch(
-    viaInstagramLogin ? `${IG_GRAPH}/me/messages` : `${GRAPH}/${senderId}/messages`,
-    {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      recipient: { id: contact.external_id },
-      message: messageBody,
-      // RESPONSE = replying inside the 24-hour window. Anything outside
-      // it needs a message tag, which is a separate (audited) feature.
-      messaging_type: 'RESPONSE',
-      access_token: pageToken,
-    }),
-  },
-  );
-
+  const postToMeta = (message: unknown) =>
+    fetch(viaInstagramLogin ? `${IG_GRAPH}/me/messages` : `${GRAPH}/${senderId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recipient: { id: contact.external_id },
+        message,
+        // RESPONSE = respuesta dentro de la ventana de 24 h.
+        messaging_type: 'RESPONSE',
+        access_token: pageToken,
+      }),
+    });
+  const res = await postToMeta(messageBody);
   const json = await res.json();
 
   if (!res.ok || json.error) {
@@ -223,6 +225,16 @@ export async function sendMetaMessageToConversation(
   }
 
   const metaMessageId: string = json.message_id;
+
+  // Descripción de la imagen como mensaje aparte (no bloquea si falla).
+  if (messageType !== 'text' && contentText?.trim()) {
+    try {
+      const r2 = await postToMeta({ text: contentText.trim() });
+      if (!r2.ok) console.error('[meta-send] caption send failed:', await r2.text());
+    } catch (err) {
+      console.error('[meta-send] caption send threw:', err);
+    }
+  }
 
   // ---- persist -------------------------------------------------
   const persistedText = contentText ?? null;
