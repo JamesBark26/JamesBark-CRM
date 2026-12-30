@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { NoContextMenu } from "@/components/no-context-menu";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { Geist, Geist_Mono } from "next/font/google";
@@ -130,6 +131,7 @@ export default async function RootLayout({
       <body className="min-h-full bg-background text-foreground font-sans">
         <NextIntlClientProvider messages={messages} locale={locale}>
           <ThemeProvider>
+            <NoContextMenu />
             {children}
             <ThemedToaster />
           </ThemeProvider>
